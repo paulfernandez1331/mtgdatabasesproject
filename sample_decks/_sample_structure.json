@@ -1,0 +1,95 @@
+{
+  "data": {
+    "code": "LCC",
+    "commander": [
+      {
+        "artist": "Sam Burley",
+        "artistIds": [
+          "f89f4b78-cefb-41f7-b7cb-4f4d28de0c4f"
+        ],
+        "availability": [
+          "arena",
+          "mtgo",
+          "paper"
+        ],
+        "borderColor": "black",
+        "colorIdentity": [
+          "G",
+          "R",
+          "W"
+        ],
+        "colors": [
+          "G",
+          "R",
+          "W"
+        ],
+        "convertedManaCost": 5.0,
+        "count": 1,
+        "edhrecRank": 2485,
+        "edhrecSaltiness": 0.96,
+        "finishes": [
+          "foil",
+          "nonfoil"
+        ],
+        "foreignData": [
+          {
+            "identifiers": {
+              "multiverseId": "642471",
+              "scryfallId": "5ae48018-1a2c-49a0-b48e-eb181626437d"
+            },
+            "language": "Chinese Simplified",
+            "multiverseId": 642471,
+            "name": "\u70c8\u9633\u7737\u6069\u6f58\u5854\u672d",
+            "skuIds": {
+              "foil": "6ff45bba-58b0-530f-b8ad-1d121f810735",
+              "nonfoil": "f4940ffe-4a45-529d-827f-a9d96a8a6810"
+            },
+            "text": "\u6bcf\u5f53\u70c8\u9633\u7737\u6069\u6f58\u5854\u672d\u6216\u53e6\u4e00\u4e2a\u6050\u9f99\u5728\u4f60\u7684\u64cd\u63a7\u4e0b\u8fdb\u6218\u573a\u65f6\uff0c\u4f60\u53ef\u4ee5\u503e\u63a2X\uff0cX\u4e3a\u8be5\u751f\u7269\u7684\u9632\u5fa1\u529b\u3002\u6bcf\u56de\u5408\u53ea\u80fd\u5982\u6b64\u4f5c\u4e00\u6b21\u3002\uff08\u4ece\u4f60\u7684\u724c\u5e93\u9876\u5f00\u59cb\u653e\u9010\u724c\uff0c\u76f4\u5230\u653e\u9010\u4e00\u5f20\u6cd5\u672f\u529b\u503c\u7b49\u4e8e\u6216\u5c0f\u4e8e\u8be5\u6570\u503c\u7684\u975e\u5730\u724c\u4e3a\u6b62\u3002\u65bd\u653e\u4e4b\u4e14\u4e0d\u9700\u652f\u4ed8\u5176\u6cd5\u672f\u529b\u8d39\u7528\uff0c\u6216\u5c06\u4e4b\u7f6e\u4e8e\u4f60\u624b\u4e0a\u3002\u5c06\u5176\u4f59\u7684\u724c\u4ee5\u968f\u673a\u987a\u5e8f\u7f6e\u4e8e\u4f60\u724c\u5e93\u5e95\u3002\uff09",
+            "type": "\u4f20\u5947\u751f\u7269 \u2014 \u6050\u9f99",
+            "uuid": "1778dc64-38f2-59d2-abd4-bfb5ba78b42c"
+          },
+          {
+            "identifiers": {
+              "multiverseId": "642455",
+              "scryfallId": "a9098d70-b7b7-4e37-be5f-35aa79daee32"
+            },
+            "language": "French",
+            "multiverseId": 642455,
+            "name": "Pantlaza, prot\u00e9g\u00e9 du soleil",
+            "skuIds": {
+              "foil": "ccf59196-7b83-5798-a1b8-e925439ed669",
+              "nonfoil": "401cdffc-1b21-5d52-800b-09d2c883e501"
+            },
+            "text": "\u00c0 chaque fois que Pantlaza, prot\u00e9g\u00e9 du soleil ou un autre dinosaure arrive sur le champ de bataille sous votre contr\u00f4le, vous pouvez d\u00e9couvrir X, X \u00e9tant l'endurance de cette cr\u00e9ature. Ne faites ceci qu'une seule fois par tour. (Exilez les cartes du dessus de votre biblioth\u00e8que jusqu'\u00e0 ce que vous exiliez une carte non-terrain avec une valeur de mana inf\u00e9rieure ou \u00e9gale \u00e0 celle-ci. Lancez-la sans payer son co\u00fbt de mana ou mettez-la dans votre main. Mettez le reste au-dessous de votre biblioth\u00e8que dans un ordre al\u00e9atoire.)",
+            "type": "Cr\u00e9ature l\u00e9gendaire \u2014 dinosaure",
+            "uuid": "d9b99165-6e5f-5358-90b1-7b766f97ea0f"
+          },
+          {
+            "identifiers": {
+              "multiverseId": "642447",
+              "scryfallId": "6aa59356-c277-48bf-82e6-0e588bf8c816"
+            },
+            "language": "German",
+            "multiverseId": 642447,
+            "name": "Pantlaza, Gesegneter der Sonne",
+            "skuIds": {
+              "foil": "825f1d85-af31-57a5-bd9a-e485cc466aa3",
+              "nonfoil": "262de98d-bddb-5432-ab4b-a8ad4c4a73d4"
+            },
+            "text": "Immer wenn Pantlaza, Gesegneter der Sonne, oder ein anderer Dinosaurier unter deiner Kontrolle ins Spiel kommt, kannst du Entdecken X anwenden, wobei X gleich der Widerstandskraft der Kreatur ist. Tue dies nur einmal pro Zug. (Schicke Karten oben von deiner Bibliothek ins Exil, bis du eine Nichtland-Karte mit gleichem oder niedrigerem Manabetrag ins Exil schickst. Wirke sie, ohne ihre Manakosten zu bezahlen, oder nimm sie auf deine Hand. Lege den Rest in zuf\u00e4lliger Reihenfolge unter die Bibliothek.)",
+            "type": "Legend\u00e4re Kreatur \u2014 Dinosaurier",
+            "uuid": "4476d576-b3e2-548d-95d7-21d26452ca2a"
+          },
+          {
+            "identifiers": {
+              "multiverseId": "642459",
+              "scryfallId": "2dffa508-2778-416f-9e8d-4def9e43a69a"
+            },
+            "language": "Italian",
+            "multiverseId": 642459,
+            "name": "Pantlaza, Favorito dal Sole",
+            "skuIds": {
+              "foil": "11544635-999b-5756-99b0-4f5d717dbfe9",
+              "nonfoil": "3c2fba65-bccd-5d0c-9bfc-e4481aefe129"
+            },
+            "text": "Ogniqualvolta Pantlaza, Favorito dal Sole o un altro Dinosauro entra nel campo 

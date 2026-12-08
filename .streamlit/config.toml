@@ -1,27 +1,59 @@
 [theme]
 base = "light"
-primaryColor = "#1f6f4a"
-backgroundColor = "#f7f4ef"
-secondaryBackgroundColor = "#ebe4d8"
+primaryColor = "#0f766e"
+backgroundColor = "#f4f0e8"
+secondaryBackgroundColor = "#ebe3d4"
 textColor = "#1c1917"
-linkColor = "#1f6f4a"
-borderColor = "#d6cbb8"
-font = "sans-serif"
-headingFont = "serif"
-baseRadius = "0.55rem"
+linkColor = "#0f766e"
+borderColor = "#cbbfaa"
+font = "\"Source Sans 3\", sans-serif"
+headingFont = "\"Fraunces\", serif"
+codeFont = "\"IBM Plex Mono\", monospace"
+baseRadius = "0.65rem"
+baseFontSize = 18
 showWidgetBorder = true
+showSidebarBorder = true
+headingFontSizes = ["2.75rem", "1.85rem", "1.35rem", "1.15rem"]
+headingFontWeights = [700, 650, 600, 600]
+metricValueFontSize = "2.75rem"
+metricValueFontWeight = 700
 chartCategoricalColors = [
-  "#1f6f4a",
+  "#0f766e",
   "#b45309",
   "#1d4ed8",
   "#9f1239",
-  "#0f766e",
-  "#7c3aed",
+  "#4d7c0f",
+  "#7c2d12",
 ]
 
+[[theme.fontFaces]]
+family = "Fraunces"
+url = "https://fonts.gstatic.com/s/fraunces/v34/6NUh8FyLNQOQZAnv9bYEvDiIdE9Ea92uemAk_WBq8U_9Iw.woff2"
+weight = 700
+style = "normal"
+
+[[theme.fontFaces]]
+family = "Source Sans 3"
+url = "https://fonts.gstatic.com/s/sourcesans3/v18/nwpBtKy2OAdR1K-IwhWudF-R9QMylBJAV3Bo8Kw461EN.woff2"
+weight = 400
+style = "normal"
+
+[[theme.fontFaces]]
+family = "Source Sans 3"
+url = "https://fonts.gstatic.com/s/sourcesans3/v18/nwpBtKy2OAdR1K-IwhWudF-R9QMylBJAV3Bo8Ay461EN.woff2"
+weight = 600
+style = "normal"
+
+[[theme.fontFaces]]
+family = "IBM Plex Mono"
+url = "https://fonts.gstatic.com/s/ibmplexmono/v19/-F6qfjptAgt5VM-kVkqDyUMc0uqOmn3-vQ.woff2"
+weight = 400
+style = "normal"
+
 [theme.sidebar]
-backgroundColor = "#e8e0d2"
-secondaryBackgroundColor = "#ddd3c2"
+backgroundColor = "#e7dece"
+secondaryBackgroundColor = "#ddd2bf"
+borderColor = "#c4b59c"
 
 [server]
 headless = true

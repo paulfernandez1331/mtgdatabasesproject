@@ -82,15 +82,27 @@ def resolve_card_names(names: list[str]) -> dict[str, dict[str, Any]]:
         "color_identity": 1,
         "mana_cost": 1,
         "legalities.commander": 1,
+        "image_uris": 1,
+        "card_faces.image_uris": 1,
     }
 
     # Exact match batch (uses name index).
     found: dict[str, dict[str, Any]] = {}
     docs = list(db.cards.find({"name": {"$in": unique}}, projection))
     by_name = {d["name"]: d for d in docs}
+
+    def _with_images(doc: dict[str, Any]) -> dict[str, Any]:
+        if doc.get("image_uris"):
+            return doc
+        faces = doc.get("card_faces") or []
+        if faces and isinstance(faces[0], dict) and faces[0].get("image_uris"):
+            doc = dict(doc)
+            doc["image_uris"] = faces[0]["image_uris"]
+        return doc
+
     for n in unique:
         if n in by_name:
-            found[n] = by_name[n]
+            found[n] = _with_images(by_name[n])
 
     missing = [n for n in unique if n not in found]
     if missing:
@@ -101,7 +113,7 @@ def resolve_card_names(names: list[str]) -> dict[str, dict[str, Any]]:
                 projection,
             )
             if doc:
-                found[n] = doc
+                found[n] = _with_images(doc)
 
     still = [n for n in unique if n not in found]
     if still:
@@ -114,7 +126,7 @@ def resolve_card_names(names: list[str]) -> dict[str, dict[str, Any]]:
                     projection,
                 )
                 if doc:
-                    found[n] = doc
+                    found[n] = _with_images(doc)
                     continue
             # Try matching cards whose name starts with the query (DFC stored as full name).
             doc = db.cards.find_one(
@@ -122,7 +134,7 @@ def resolve_card_names(names: list[str]) -> dict[str, dict[str, Any]]:
                 projection,
             )
             if doc:
-                found[n] = doc
+                found[n] = _with_images(doc)
 
     return found
 

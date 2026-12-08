@@ -25,6 +25,7 @@ class DeckAnalysis:
     combos: list[dict[str, Any]] = field(default_factory=list)
     color_identity: list[str] = field(default_factory=list)
     avg_cmc: float | None = None
+    commander_images: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
 
@@ -41,7 +42,6 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
             f"{len(analysis.unresolved)} card name(s) not found in `cards`."
         )
 
-    # Build oracle multiset from commanders + mainboard (unique oracles for tags/combos).
     oracle_ids: list[str] = []
     seen: set[str] = set()
     cmcs: list[float] = []
@@ -69,8 +69,15 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
     analysis.oracle_ids = oracle_ids
     analysis.color_identity = sorted(colors)
     analysis.avg_cmc = (sum(cmcs) / len(cmcs)) if cmcs else None
+    analysis.commander_images = []
+    for cname in deck.commanders:
+        doc = resolved.get(cname) or {}
+        uris = doc.get("image_uris") or {}
+        # Prefer art_crop for banners; normal as fallback.
+        url = uris.get("art_crop") or uris.get("normal") or uris.get("small")
+        if url:
+            analysis.commander_images.append(url)
 
-    # Tag-driven category counts: distinct cards per category.
     tag_map = tag_counts_for_oracle_ids(oracle_ids)
     oid_to_name = {
         doc["oracle_id"]: doc["name"]
@@ -78,7 +85,9 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
         if doc.get("oracle_id")
     }
 
-    cat_oracles: dict[str, set[str]] = {k: set() for k in CATEGORY_DEFS if not CATEGORY_DEFS[k].get("computed")}
+    cat_oracles: dict[str, set[str]] = {
+        k: set() for k in CATEGORY_DEFS if not CATEGORY_DEFS[k].get("computed")
+    }
     for slug, oids in tag_map.items():
         for cat in slug_categories(slug):
             cat_oracles[cat].update(oids)
@@ -89,7 +98,6 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
         raw[cat] = float(len(oids))
         cat_cards[cat] = sorted(oid_to_name.get(o, o) for o in oids)
 
-    # Combo potential from variants fully contained in the deck.
     combos = find_combos_in_deck(oracle_ids, max_pieces=4, limit=50)
     analysis.combos = combos
     combo_score = 0.0
@@ -98,7 +106,6 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
         pieces = int(combo.get("pieceCount") or len(combo.get("cards") or []))
         pop = float(combo.get("popularity") or 0)
         bracket = BRACKET_SCORE.get(str(combo.get("bracketTag") or ""), 0.6)
-        # Smaller combos + higher popularity weigh more.
         piece_factor = {2: 1.4, 3: 1.0, 4: 0.7}.get(pieces, 0.5)
         combo_score += piece_factor * bracket * (1.0 + math.log1p(pop))
         produces = combo.get("produces") or []
@@ -109,7 +116,6 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
     raw["combo"] = combo_score
     cat_cards["combo"] = combo_names[:12]
 
-    # Ensure all categories present.
     for key in CATEGORY_DEFS:
         raw.setdefault(key, 0.0)
         cat_cards.setdefault(key, [])
@@ -129,7 +135,7 @@ def _minmax(values: list[float]) -> list[float]:
 
 
 def relative_pod_scores(analyses: list[DeckAnalysis]) -> list[dict[str, Any]]:
-    """Min-max normalize each category within the pod; compute overall + reasons."""
+    """Min-max normalize each category within the pod; overall score is 0–100."""
     if not analyses:
         return []
 
@@ -145,25 +151,26 @@ def relative_pod_scores(analyses: list[DeckAnalysis]) -> list[dict[str, Any]]:
     for i, analysis in enumerate(analyses):
         norms = norm_by_deck[i]
         weight_sum = sum(CATEGORY_WEIGHTS[c] for c in cats)
-        overall = sum(norms[c] * CATEGORY_WEIGHTS[c] for c in cats) / weight_sum
+        overall01 = sum(norms[c] * CATEGORY_WEIGHTS[c] for c in cats) / weight_sum
+        overall = overall01 * 100.0
+        cat_scores = {c: norms[c] * 100.0 for c in cats}
 
-        # Top relative edges for transparent reasoning.
-        ranked = sorted(norms.items(), key=lambda kv: kv[1], reverse=True)
+        ranked = sorted(cat_scores.items(), key=lambda kv: kv[1], reverse=True)
         strengths = [
-            f"{CATEGORY_LABELS[c]} ({norms[c]:.2f})"
+            f"{CATEGORY_LABELS[c]} ({cat_scores[c]:.0f})"
             for c, _ in ranked[:3]
-            if norms[c] >= 0.55
+            if cat_scores[c] >= 55
         ]
         weaknesses = [
-            f"{CATEGORY_LABELS[c]} ({norms[c]:.2f})"
+            f"{CATEGORY_LABELS[c]} ({cat_scores[c]:.0f})"
             for c, _ in ranked[::-1][:2]
-            if norms[c] <= 0.45
+            if cat_scores[c] <= 45
         ]
         reasons = []
         if strengths:
-            reasons.append("Leads pod in: " + ", ".join(strengths))
+            reasons.append("Strongest vs this pod: " + ", ".join(strengths))
         if weaknesses:
-            reasons.append("Trails pod in: " + ", ".join(weaknesses))
+            reasons.append("Weakest vs this pod: " + ", ".join(weaknesses))
         if analysis.combos:
             reasons.append(f"{len(analysis.combos)} contained combo variant(s) found.")
         if analysis.unresolved:
@@ -174,68 +181,20 @@ def relative_pod_scores(analyses: list[DeckAnalysis]) -> list[dict[str, Any]]:
                 "name": analysis.deck.name,
                 "commanders": analysis.deck.commanders,
                 "overall": overall,
-                "normalized": norms,
+                "category_scores": cat_scores,
+                "normalized": norms,  # 0–1 kept for internal tooling
                 "raw": dict(analysis.raw_scores),
                 "category_cards": analysis.category_cards,
                 "combos": analysis.combos,
                 "unresolved": analysis.unresolved,
                 "color_identity": analysis.color_identity,
                 "avg_cmc": analysis.avg_cmc,
-                "card_count": analysis.deck.total_main_cards,
+                "card_count": analysis.deck.total_main_cards + len(analysis.deck.commanders),
                 "resolved_count": len(analysis.oracle_ids),
+                "commander_images": analysis.commander_images,
                 "reasons": reasons,
                 "notes": analysis.notes,
             }
         )
+    results.sort(key=lambda d: d["overall"], reverse=True)
     return results
-
-
-def pairwise_matrix(pod: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Pairwise win probabilities from logistic of overall strength delta."""
-    rows = []
-    for a in pod:
-        for b in pod:
-            if a["name"] == b["name"]:
-                continue
-            delta = a["overall"] - b["overall"]
-            # Scale delta so typical spreads map to meaningful probs.
-            p = 1.0 / (1.0 + math.exp(-3.2 * delta))
-            edge_cats = []
-            for cat, label in CATEGORY_LABELS.items():
-                da = a["normalized"].get(cat, 0.5) - b["normalized"].get(cat, 0.5)
-                if abs(da) >= 0.2:
-                    edge_cats.append((label, da))
-            edge_cats.sort(key=lambda t: abs(t[1]), reverse=True)
-            reason_bits = [
-                f"{lab} {'+' if d > 0 else ''}{d:.2f}" for lab, d in edge_cats[:3]
-            ]
-            rows.append(
-                {
-                    "deck_a": a["name"],
-                    "deck_b": b["name"],
-                    "p_a_beats_b": p,
-                    "advantage": delta,
-                    "reason": "; ".join(reason_bits) or "Even across categories",
-                }
-            )
-    return rows
-
-
-def pod_win_probabilities(pod: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Softmax over overall strengths → estimated share of wins in this pod."""
-    if not pod:
-        return []
-    temps = [math.exp(2.4 * d["overall"]) for d in pod]
-    z = sum(temps) or 1.0
-    out = []
-    for d, t in zip(pod, temps):
-        out.append(
-            {
-                "name": d["name"],
-                "win_probability": t / z,
-                "overall": d["overall"],
-                "reasons": d["reasons"],
-            }
-        )
-    out.sort(key=lambda r: r["win_probability"], reverse=True)
-    return out
