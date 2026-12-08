@@ -117,7 +117,13 @@ def main() -> None:
                 }
             )
 
-    run = st.button("Rate this pod", type="primary", icon=":material/swords:", width="stretch")
+    run = st.button(
+        "Rate this pod",
+        type="primary",
+        icon=":material/swords:",
+        width="stretch",
+        key="rate_pod",
+    )
 
     if not run:
         st.info(

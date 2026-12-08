@@ -12,6 +12,9 @@ node_modules/
 inspect-schema.mjs
 inspect-tags.mjs
 test-mongo-connections.mjs
+smoke_test.py
+agent_drive.py
+agent_drive_result.json
 package.json
 package-lock.json
 *.log
