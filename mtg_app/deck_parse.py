@@ -1,0 +1,110 @@
+"""Parse plain-text Commander decklists."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+
+LINE_RE = re.compile(
+    r"^\s*(?:(?P<qty>\d+)\s*[xX]?\s+)?(?P<name>.+?)\s*$"
+)
+SECTION_RE = re.compile(
+    r"^(commander|commanders|deck|mainboard|mainboard:|sideboard|maybeboard|"
+    r"companion|considering|tokens?)\s*:?\s*$",
+    re.I,
+)
+SKIP_RE = re.compile(r"^\s*(#|//)")
+
+
+@dataclass
+class ParsedDeck:
+    name: str
+    commanders: list[str] = field(default_factory=list)
+    cards: dict[str, int] = field(default_factory=dict)  # name -> qty
+    raw_lines: int = 0
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def all_names(self) -> list[str]:
+        names = list(self.commanders)
+        for n in self.cards:
+            if n not in names:
+                names.append(n)
+        return names
+
+    @property
+    def total_main_cards(self) -> int:
+        return sum(self.cards.values())
+
+
+def _clean_name(name: str) -> str:
+    name = name.strip()
+    # Strip set codes / collector numbers: "Sol Ring (C21) 263" or "[C21]"
+    name = re.sub(r"\s*\[[^\]]+\]\s*$", "", name)
+    name = re.sub(r"\s*\([^)]*\)\s*\d*\s*$", "", name)
+    name = re.sub(r"\s+\d+\s*$", "", name)  # trailing collector alone
+    # Moxfield-ish tags
+    name = re.sub(r"\s*#.*$", "", name)
+    return name.strip()
+
+
+def parse_decklist(text: str, *, deck_name: str = "Deck") -> ParsedDeck:
+    """Parse a plain-text decklist.
+
+    Supports:
+    - `1 Sol Ring`
+    - `Sol Ring`
+    - section headers: Commander / Deck
+    - first legendary-looking line as commander if no Commander section
+    """
+    deck = ParsedDeck(name=deck_name or "Deck")
+    section = "main"
+    pending_commander_fallback: list[str] = []
+
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line or SKIP_RE.match(line):
+            continue
+        deck.raw_lines += 1
+        if SECTION_RE.match(line):
+            key = line.lower().rstrip(":")
+            if key.startswith("commander"):
+                section = "commander"
+            elif key.startswith("side") or key.startswith("maybe") or key.startswith("token"):
+                section = "ignore"
+            else:
+                section = "main"
+            continue
+
+        m = LINE_RE.match(line)
+        if not m:
+            continue
+        qty = int(m.group("qty") or 1)
+        name = _clean_name(m.group("name"))
+        if not name or name.lower() in {"deck", "sideboard"}:
+            continue
+        # Drop foil / etched markers
+        name = re.sub(r"\s*\*F\*\s*$", "", name, flags=re.I).strip()
+
+        if section == "ignore":
+            continue
+        if section == "commander":
+            if name not in deck.commanders:
+                deck.commanders.append(name)
+            continue
+
+        deck.cards[name] = deck.cards.get(name, 0) + qty
+        pending_commander_fallback.append(name)
+
+    if not deck.commanders and pending_commander_fallback:
+        # Heuristic: first card listed is often the commander in pasted lists.
+        deck.commanders = [pending_commander_fallback[0]]
+        deck.notes.append(
+            "No Commander section found; treated the first card as commander."
+        )
+
+    if not deck.commanders:
+        deck.notes.append("No commander detected.")
+
+    return deck

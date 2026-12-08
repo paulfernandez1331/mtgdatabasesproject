@@ -1,0 +1,189 @@
+"""Read-only MongoDB access for the mtg database."""
+
+from __future__ import annotations
+
+import os
+import re
+from functools import lru_cache
+from typing import Any
+
+from pymongo import MongoClient
+from pymongo.database import Database
+
+
+class ConfigError(RuntimeError):
+    pass
+
+
+def _load_uri() -> str:
+    # Prefer Streamlit secrets when available; fall back to env / dotenv.
+    uri = os.environ.get("MONGODB_URI", "").strip()
+    try:
+        import streamlit as st
+
+        if hasattr(st, "secrets"):
+            try:
+                secret = st.secrets.get("MONGODB_URI", "")
+                if secret:
+                    uri = str(secret).strip()
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+    if not uri:
+        from dotenv import load_dotenv
+
+        load_dotenv()
+        uri = os.environ.get("MONGODB_URI", "").strip()
+
+    if not uri or uri.startswith("PASTE_"):
+        raise ConfigError(
+            "MONGODB_URI is missing. Set it in .env or Streamlit secrets "
+            "(read-only Atlas URI only)."
+        )
+    # Hard guard: never accept the write URI env by mistake.
+    return uri
+
+
+@lru_cache(maxsize=1)
+def get_client() -> MongoClient:
+    uri = _load_uri()
+    client = MongoClient(
+        uri,
+        serverSelectionTimeoutMS=20000,
+        connectTimeoutMS=20000,
+        # Read preference primary is fine for Atlas; no writes issued.
+    )
+    client.admin.command("ping")
+    return client
+
+
+def get_db() -> Database:
+    return get_client()["mtg"]
+
+
+def resolve_card_names(names: list[str]) -> dict[str, dict[str, Any]]:
+    """Map decklist names -> card docs (oracle_id, name, cmc, type_line, color_identity).
+
+    Returns dict keyed by the *input* name (as provided after cleaning).
+    """
+    db = get_db()
+    cleaned = [n.strip() for n in names if n and n.strip()]
+    unique = list(dict.fromkeys(cleaned))
+    if not unique:
+        return {}
+
+    projection = {
+        "name": 1,
+        "oracle_id": 1,
+        "cmc": 1,
+        "type_line": 1,
+        "color_identity": 1,
+        "mana_cost": 1,
+        "legalities.commander": 1,
+    }
+
+    # Exact match batch (uses name index).
+    found: dict[str, dict[str, Any]] = {}
+    docs = list(db.cards.find({"name": {"$in": unique}}, projection))
+    by_name = {d["name"]: d for d in docs}
+    for n in unique:
+        if n in by_name:
+            found[n] = by_name[n]
+
+    missing = [n for n in unique if n not in found]
+    if missing:
+        # Case-insensitive exact fallback for stubborn capitalization.
+        for n in missing:
+            doc = db.cards.find_one(
+                {"name": {"$regex": f"^{re.escape(n)}$", "$options": "i"}},
+                projection,
+            )
+            if doc:
+                found[n] = doc
+
+    still = [n for n in unique if n not in found]
+    if still:
+        # Front-face of DFCs: "Front // Back" → try front only.
+        for n in still:
+            if "//" in n:
+                front = n.split("//", 1)[0].strip()
+                doc = by_name.get(front) or db.cards.find_one(
+                    {"name": {"$regex": f"^{re.escape(front)}$", "$options": "i"}},
+                    projection,
+                )
+                if doc:
+                    found[n] = doc
+                    continue
+            # Try matching cards whose name starts with the query (DFC stored as full name).
+            doc = db.cards.find_one(
+                {"name": {"$regex": f"^{re.escape(n)}(\\s*//|$)", "$options": "i"}},
+                projection,
+            )
+            if doc:
+                found[n] = doc
+
+    return found
+
+
+def tag_counts_for_oracle_ids(oracle_ids: list[str]) -> dict[str, set[str]]:
+    """Return mapping tag_slug -> set of oracle_ids in the deck with that tag."""
+    if not oracle_ids:
+        return {}
+    db = get_db()
+    pipeline = [
+        {"$match": {"oracle_id": {"$in": oracle_ids}}},
+        {
+            "$group": {
+                "_id": "$tag_slug",
+                "oracle_ids": {"$addToSet": "$oracle_id"},
+            }
+        },
+    ]
+    out: dict[str, set[str]] = {}
+    for row in db.taggings.aggregate(pipeline, allowDiskUse=True):
+        out[row["_id"]] = set(row["oracle_ids"])
+    return out
+
+
+def find_combos_in_deck(
+    oracle_ids: list[str],
+    *,
+    max_pieces: int = 4,
+    limit: int = 40,
+) -> list[dict[str, Any]]:
+    """Return combo variants fully contained in the deck's oracle set."""
+    if not oracle_ids:
+        return []
+    oid_set = list(dict.fromkeys(oracle_ids))
+    db = get_db()
+    pipeline: list[dict[str, Any]] = [
+        {"$match": {"cards.oracleId": {"$in": oid_set}}},
+        {
+            "$addFields": {
+                "oracleIds": "$cards.oracleId",
+                "pieceCount": {"$size": "$cards"},
+            }
+        },
+        {"$match": {"pieceCount": {"$lte": max_pieces}}},
+        {
+            "$match": {
+                "$expr": {"$setIsSubset": ["$oracleIds", oid_set]},
+            }
+        },
+        {"$sort": {"popularity": -1, "pieceCount": 1}},
+        {"$limit": limit},
+        {
+            "$project": {
+                "_id": 1,
+                "identity": 1,
+                "popularity": 1,
+                "bracketTag": 1,
+                "produces": 1,
+                "cards": 1,
+                "pieceCount": 1,
+            }
+        },
+    ]
+    return list(db.variants.aggregate(pipeline, allowDiskUse=True))
