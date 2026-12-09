@@ -361,20 +361,71 @@ div[data-testid="stVegaLiteChart"] {
   color: var(--muted); font-size: 0.72rem; margin-top: 0.25rem;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.combo-piece {
-  position: relative; display: block; width: 100%;
-  border: 1px solid var(--panel-border); border-radius: 12px;
-  background: rgba(15, 20, 28, 0.9); overflow: hidden;
-  transition: transform 0.18s ease, border-color 0.18s ease;
+/* Compact combo list — fixed small thumbs, capped height (above-the-fold). */
+.combo-list {
+  display: flex; flex-direction: column; gap: 0.4rem;
+  max-height: min(38vh, 380px);
+  overflow: auto;
+  padding: 0.1rem 0.2rem 0.15rem 0;
+  scrollbar-gutter: stable;
 }
-.combo-piece:hover { transform: translateY(-2px); border-color: rgba(45, 212, 191, 0.4); }
-.combo-piece img.contrib-thumb {
-  width: 100%; height: auto; border-radius: 0; border: none; display: block;
+.combo-row {
+  display: flex; flex-wrap: wrap;
+  gap: 0.45rem 0.85rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  background: linear-gradient(165deg, rgba(26, 34, 46, 0.96), rgba(15, 20, 28, 0.92));
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.combo-piece .meta {
-  margin: 0; padding: 0.4rem 0.5rem 0.55rem; font-size: 0.78rem; color: var(--muted);
+.combo-row:hover {
+  border-color: rgba(45, 212, 191, 0.4);
+  box-shadow: 0 8px 20px rgba(0,0,0,0.28);
+}
+.combo-row-head {
+  min-width: 0; flex: 1 1 220px;
+  display: flex; flex-direction: column; gap: 0.18rem;
+}
+.combo-row-head .produces {
+  font-size: 0.9rem; font-weight: 700; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.combo-row-head .stats {
+  font-size: 0.74rem; color: var(--muted); line-height: 1.3;
+  display: flex; flex-wrap: wrap; gap: 0.15rem 0.55rem;
+}
+.combo-row-head .stats b { color: #CBD5E1; font-weight: 700; }
+.combo-thumbs {
+  display: flex; flex-wrap: wrap; gap: 0.32rem; align-items: center;
+  flex: 0 1 auto;
+}
+.combo-thumb {
+  position: relative;
+  width: 52px; height: 72px;
+  flex: 0 0 52px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(51, 65, 85, 0.9);
+  background: #0B0F14;
+  cursor: default;
+}
+.combo-thumb img {
+  width: 52px; height: 72px;
+  object-fit: cover; object-position: center top;
+  display: block;
+  /* Scryfall "small" is ~146×204 — never stretch past that. */
+  max-width: 52px; max-height: 72px;
+}
+@media (max-width: 1100px) {
+  .combo-list { max-height: min(44vh, 420px); }
 }
 
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}
 .card-tip {
   display: none; position: fixed; z-index: 2000000;
   width: min(420px, calc(100vw - 24px));
@@ -535,21 +586,68 @@ def _contrib_rows_html(rows: list[dict]) -> str:
     return "".join(bits)
 
 
-def _combo_piece_html(piece: dict) -> str:
+def _combo_thumb_html(piece: dict) -> str:
+    """Fixed-size Scryfall small thumb with the shared art/oracle hover tip."""
     name = _esc(piece.get("name") or "")
+    # Prefer Scryfall "small"; never fall back to large/upscaled sources here.
     img = _esc(piece.get("image") or "")
     img_tag = (
-        f'<img class="contrib-thumb" src="{img}" alt="{name}"/>' if img else ""
+        f'<img src="{img}" alt="{name}" width="52" height="72" loading="lazy"/>'
+        if img
+        else f'<span class="sr-only">{name}</span>'
     )
-    cmc = piece.get("cmc")
-    cmc_bit = f" · CMC {cmc}" if cmc is not None else ""
     return (
-        f'<div class="combo-piece" data-card-hover="1">'
+        f'<div class="combo-thumb" data-card-hover="1" title="{name}">'
         f"{img_tag}"
-        f'<div class="meta">{name}{cmc_bit}</div>'
         f"{_card_tip_markup(piece)}"
         f"</div>"
     )
+
+
+def _combo_list_html(combos: list[dict]) -> str:
+    """Compact combo rows: produces + weight/count/MV + small card thumbs."""
+    if not combos:
+        return (
+            '<div class="empty-state" style="padding:1.2rem;">'
+            "<h3>No combos</h3>"
+            "<p>No combo lines resolved for this deck in the current pod.</p>"
+            "</div>"
+        )
+    bits = ['<div class="combo-list">']
+    for combo in combos:
+        produces = _esc(combo.get("produces") or "Combo")
+        extras = [
+            _esc(p)
+            for p in (combo.get("produces_all") or [])[1:3]
+            if p and str(p) != combo.get("produces")
+        ]
+        produces_bit = produces
+        if extras:
+            produces_bit += f' <span style="color:#64748B;font-weight:600;">(+{len(extras)} more)</span>'
+        weight = float(combo.get("weight") or 0.0)
+        n_cards = int(combo.get("n_cards") or len(combo.get("card_rows") or []))
+        total_mv = float(combo.get("total_mv") or 0.0)
+        bracket = _esc(combo.get("bracketTag") or "—")
+        pop = combo.get("popularity", 0)
+        thumbs = "".join(
+            _combo_thumb_html(p) for p in (combo.get("card_rows") or [])
+        )
+        bits.append(
+            '<div class="combo-row">'
+            '<div class="combo-row-head">'
+            f'<div class="produces">{produces_bit}</div>'
+            '<div class="stats">'
+            f"<span>weight <b>{weight:.4f}</b></span>"
+            f"<span><b>{n_cards}</b> cards</span>"
+            f"<span>MV <b>{total_mv:.1f}</b></span>"
+            f"<span>bracket <b>{bracket}</b></span>"
+            f"<span>pop <b>{_esc(pop)}</b></span>"
+            "</div></div>"
+            f'<div class="combo-thumbs">{thumbs}</div>'
+            "</div>"
+        )
+    bits.append("</div>")
+    return "".join(bits)
 
 
 def _commander_oracle_html(d: dict) -> str:
@@ -1867,20 +1965,7 @@ def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
                 "</div>"
             )
         elif cat == "combo":
-            for combo in d.get("combo_details") or []:
-                st.markdown(
-                    f"**{combo['produces']}** · weight `{combo['weight']:.4f}` · "
-                    f"{combo['n_cards']} cards · MV **{combo['total_mv']:.1f}** · "
-                    f"`{combo.get('bracketTag')}` · pop {combo.get('popularity', 0)}"
-                )
-                pieces = combo.get("card_rows") or []
-                if pieces:
-                    st.html(
-                        '<div class="contrib-grid" style="'
-                        f'grid-template-columns:repeat({min(5, max(len(pieces), 1))},1fr);">'
-                        + "".join(_combo_piece_html(p) for p in pieces)
-                        + "</div>"
-                    )
+            st.html(_combo_list_html(d.get("combo_details") or []))
         else:
             st.html(_contrib_rows_html(rows))
 
