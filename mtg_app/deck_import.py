@@ -8,6 +8,11 @@ from urllib.parse import urlparse
 
 import requests
 
+from .commander_detect import (
+    is_commander_category,
+    is_excluded_board_category,
+    looks_like_commander,
+)
 from .deck_parse import ParsedDeck, parse_decklist
 
 TIMEOUT = 20
@@ -45,6 +50,38 @@ def _archidekt_id(url: str) -> str:
     return m.group(1)
 
 
+def _apply_commander_fallback(
+    deck: ParsedDeck,
+    *,
+    candidates: list[tuple[str, dict[str, Any] | None]] | None = None,
+    source_label: str = "import",
+) -> None:
+    """If no commanders flagged, infer from legal-commander heuristics."""
+    if deck.commanders:
+        return
+    # Prefer explicit candidate docs (Archidekt oracleCard), else resolve later in scoring.
+    inferred: list[str] = []
+    for name, doc in candidates or []:
+        if not name or name in inferred:
+            continue
+        if looks_like_commander(doc):
+            inferred.append(name)
+    if inferred:
+        deck.commanders = inferred[:2]  # partner/background at most two
+        deck.notes.append(
+            f"No commander category flagged in {source_label}; "
+            f"inferred commander(s) from card type/text: {', '.join(deck.commanders)}."
+        )
+        # Remove inferred commanders from mainboard counts if present.
+        for cname in deck.commanders:
+            deck.cards.pop(cname, None)
+        return
+    deck.notes.append(
+        f"Could not determine a commander from {source_label}. "
+        "Banner art and commander text may be missing."
+    )
+
+
 def import_moxfield(url: str) -> ParsedDeck:
     deck_id = _moxfield_id(url)
     api = f"https://api2.moxfield.com/v3/decks/all/{deck_id}"
@@ -60,47 +97,88 @@ def import_moxfield(url: str) -> ParsedDeck:
     boards = data.get("boards") or {}
     commanders: list[str] = []
     cards: dict[str, int] = {}
+    fallback_candidates: list[tuple[str, dict[str, Any] | None]] = []
 
-    def absorb(board_key: str, into_commander: bool = False) -> None:
+    def _entry_name(entry: dict) -> str | None:
+        card = entry.get("card") or {}
+        return card.get("name") or entry.get("name")
+
+    def absorb(board_key: str, *, into_commander: bool = False, ignore: bool = False) -> None:
         board = boards.get(board_key) or {}
         for entry in (board.get("cards") or {}).values():
             qty = int(entry.get("quantity") or 1)
             card = entry.get("card") or {}
-            cname = card.get("name") or entry.get("name")
+            cname = _entry_name(entry)
             if not cname:
+                continue
+            if ignore:
                 continue
             if into_commander:
                 if cname not in commanders:
                     commanders.append(cname)
             else:
                 cards[cname] = cards.get(cname, 0) + qty
+                fallback_candidates.append((cname, card))
 
     # v3 shape
     if boards:
         absorb("commanders", into_commander=True)
+        # Some partner/background lists put the second commander under companions
+        absorb("companions", into_commander=True)
         absorb("mainboard")
-        # ignore sideboard / maybeboard
+        absorb("sideboard", ignore=True)
+        absorb("maybeboard", ignore=True)
+        absorb("considering", ignore=True)
     else:
         # Older / alternate shapes
         for entry in (data.get("mainboard") or {}).values():
-            cname = (entry.get("card") or {}).get("name") or entry.get("name")
+            cname = _entry_name(entry)
             if cname:
                 cards[cname] = cards.get(cname, 0) + int(entry.get("quantity") or 1)
+                fallback_candidates.append((cname, entry.get("card") or {}))
         for entry in (data.get("commanders") or {}).values():
-            cname = (entry.get("card") or {}).get("name") or entry.get("name")
+            cname = _entry_name(entry)
             if cname and cname not in commanders:
                 commanders.append(cname)
 
     deck = ParsedDeck(name=name, commanders=commanders, cards=cards)
     if not commanders:
-        deck.notes.append("Moxfield response had no commanders board.")
+        _apply_commander_fallback(
+            deck, candidates=fallback_candidates, source_label="Moxfield"
+        )
     return deck
 
 
 def _archidekt_card_name(entry: dict) -> str | None:
     card = entry.get("card") or {}
     oracle = card.get("oracleCard") or {}
-    return oracle.get("name") or card.get("name") or card.get("displayName") or entry.get("name")
+    return (
+        oracle.get("name")
+        or card.get("name")
+        or card.get("displayName")
+        or entry.get("name")
+    )
+
+
+def _archidekt_category_names(
+    entry: dict, categories_by_id: dict[Any, dict]
+) -> list[str]:
+    """Normalize Archidekt per-card categories to lowercase names.
+
+    The API usually sends category *names* as strings (e.g. ``\"Commander\"``),
+    but older payloads may send numeric category ids or dicts.
+    """
+    names: list[str] = []
+    for cat in entry.get("categories") or []:
+        if isinstance(cat, dict):
+            names.append((cat.get("name") or "").strip().lower())
+        elif isinstance(cat, str):
+            # Primary modern shape: category name string
+            names.append(cat.strip().lower())
+        else:
+            meta = categories_by_id.get(cat) or {}
+            names.append((meta.get("name") or "").strip().lower())
+    return [n for n in names if n]
 
 
 def import_archidekt(url: str) -> ParsedDeck:
@@ -113,31 +191,45 @@ def import_archidekt(url: str) -> ParsedDeck:
     name = data.get("name") or "Archidekt deck"
     commanders: list[str] = []
     cards: dict[str, int] = {}
+    fallback_candidates: list[tuple[str, dict[str, Any] | None]] = []
 
-    categories = {c.get("id"): c for c in (data.get("categories") or [])}
+    categories_by_id = {c.get("id"): c for c in (data.get("categories") or [])}
+    # Categories marked includedInDeck=False (Maybeboard) should always be skipped.
+    excluded_by_meta = {
+        (c.get("name") or "").strip().lower()
+        for c in (data.get("categories") or [])
+        if c.get("includedInDeck") is False
+    }
+
     for entry in data.get("cards") or []:
         qty = int(entry.get("quantity") or 1)
         cname = _archidekt_card_name(entry)
         if not cname:
             continue
-        cat_names = []
-        for cat in entry.get("categories") or []:
-            if isinstance(cat, dict):
-                cat_names.append((cat.get("name") or "").lower())
-            else:
-                meta = categories.get(cat) or {}
-                cat_names.append((meta.get("name") or "").lower())
-        if entry.get("commander") or "commander" in cat_names:
+        cat_names = _archidekt_category_names(entry, categories_by_id)
+        oracle = (entry.get("card") or {}).get("oracleCard") or {}
+
+        if any(is_excluded_board_category(c) for c in cat_names) or any(
+            c in excluded_by_meta for c in cat_names
+        ):
+            continue
+
+        flagged = bool(entry.get("commander")) or any(
+            is_commander_category(c) for c in cat_names
+        )
+        if flagged:
             if cname not in commanders:
                 commanders.append(cname)
             continue
-        if any(c in {"sideboard", "maybeboard", "tokens", "token"} for c in cat_names):
-            continue
+
         cards[cname] = cards.get(cname, 0) + qty
+        fallback_candidates.append((cname, oracle))
 
     deck = ParsedDeck(name=name, commanders=commanders, cards=cards)
     if not commanders:
-        deck.notes.append("Archidekt response had no commander category.")
+        _apply_commander_fallback(
+            deck, candidates=fallback_candidates, source_label="Archidekt"
+        )
     return deck
 
 

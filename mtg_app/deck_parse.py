@@ -17,8 +17,8 @@ LINE_RE = re.compile(
     r")\s*$"
 )
 SECTION_RE = re.compile(
-    r"^(commander|commanders|deck|mainboard|mainboard:|sideboard|maybeboard|"
-    r"companion|considering|tokens?)\s*:?\s*$",
+    r"^(commander|commanders|background|deck|mainboard|mainboard:|sideboard|"
+    r"maybeboard|companion|considering|tokens?)\s*:?\s*$",
     re.I,
 )
 SKIP_RE = re.compile(r"^\s*(#|//)")
@@ -75,10 +75,16 @@ def parse_decklist(text: str, *, deck_name: str = "Deck") -> ParsedDeck:
             continue
         deck.raw_lines += 1
         if SECTION_RE.match(line):
-            key = line.lower().rstrip(":")
-            if key.startswith("commander"):
+            key = re.sub(r":\s*$", "", line.lower()).strip()
+            if key.startswith("commander") or key == "background":
+                # Background = second command-zone card (choose a background)
                 section = "commander"
-            elif key.startswith("side") or key.startswith("maybe") or key.startswith("token"):
+            elif (
+                key.startswith("side")
+                or key.startswith("maybe")
+                or key.startswith("token")
+                or key.startswith("consider")
+            ):
                 section = "ignore"
             else:
                 section = "main"
@@ -108,10 +114,14 @@ def parse_decklist(text: str, *, deck_name: str = "Deck") -> ParsedDeck:
         # Heuristic: first card listed is often the commander in pasted lists.
         deck.commanders = [pending_commander_fallback[0]]
         deck.notes.append(
-            "No Commander section found; treated the first card as commander."
+            "No Commander section found; treated the first card as commander. "
+            "If that is wrong, add a 'Commander:' section (and 'Background:' if needed)."
         )
 
     if not deck.commanders:
-        deck.notes.append("No commander detected.")
+        deck.notes.append(
+            "Could not determine a commander from the pasted list. "
+            "Banner art and commander text may be missing."
+        )
 
     return deck

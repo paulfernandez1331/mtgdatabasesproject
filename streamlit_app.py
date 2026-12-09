@@ -1103,9 +1103,31 @@ def main() -> None:
                     else ""
                 )
             )
+            cmd_notes = [
+                n
+                for n in (d.get("notes") or [])
+                if "commander" in n.lower()
+            ]
+            for note in cmd_notes:
+                if "could not determine" in note.lower() or "may be missing" in note.lower():
+                    st.warning(note, icon=":material/warning:")
+                else:
+                    st.info(note, icon=":material/info:")
+            if not (d.get("commanders") or []):
+                st.warning(
+                    "No commander identified for this deck — banner art and "
+                    "commander text are unavailable.",
+                    icon=":material/warning:",
+                )
             oracle_html = _commander_oracle_html(d)
             if oracle_html:
                 st.html(oracle_html)
+            elif d.get("commanders"):
+                st.warning(
+                    "Commander name(s) were found but could not be resolved in "
+                    "`cards` for oracle text/art.",
+                    icon=":material/warning:",
+                )
             st.html(_vs_badges_html(d))
             for reason in d["reasons"]:
                 st.write(f"- {reason}")
@@ -1189,6 +1211,8 @@ def main() -> None:
                     icon=":material/help:",
                 )
             for note in d["notes"]:
+                if "commander" in note.lower():
+                    continue  # already surfaced above
                 st.caption(note)
 
     with st.expander("Method notes"):

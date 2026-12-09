@@ -94,7 +94,39 @@ def resolve_card_names(names: list[str]) -> dict[str, dict[str, Any]]:
     # Exact match batch (uses name index).
     found: dict[str, dict[str, Any]] = {}
     docs = list(db.cards.find({"name": {"$in": unique}}, projection))
-    by_name = {d["name"]: d for d in docs}
+    by_name_groups: dict[str, list[dict[str, Any]]] = {}
+    for d in docs:
+        by_name_groups.setdefault(d["name"], []).append(d)
+
+    _SKIP_LAYOUTS = {
+        "art_series",
+        "token",
+        "double_faced_token",
+        "emblem",
+        "planar",
+        "scheme",
+        "vanguard",
+    }
+
+    def _prefer_doc(candidates: list[dict[str, Any]]) -> dict[str, Any] | None:
+        if not candidates:
+            return None
+        playable = [
+            c
+            for c in candidates
+            if (c.get("layout") or "normal") not in _SKIP_LAYOUTS
+        ]
+        pool = playable or candidates
+        # Prefer docs that already have oracle text or image_uris / faces.
+        pool = sorted(
+            pool,
+            key=lambda c: (
+                0 if c.get("oracle_text") or c.get("card_faces") else 1,
+                0 if c.get("image_uris") else 1,
+                0 if (c.get("legalities") or {}).get("commander") == "legal" else 1,
+            ),
+        )
+        return pool[0]
 
     def _with_images(doc: dict[str, Any]) -> dict[str, Any]:
         faces = doc.get("card_faces") or []
@@ -128,41 +160,51 @@ def resolve_card_names(names: list[str]) -> dict[str, dict[str, Any]]:
                     out = dict(out)
                     needs_copy = True
                 out["type_line"] = faces[0]["type_line"]
+        if doc.get("power") is None and faces and isinstance(faces[0], dict):
+            if faces[0].get("power") is not None:
+                if not needs_copy:
+                    out = dict(out)
+                    needs_copy = True
+                out["power"] = faces[0].get("power")
+                out["toughness"] = faces[0].get("toughness")
         return out
 
+    def _find_regex(pattern: str) -> dict[str, Any] | None:
+        matches = list(
+            db.cards.find(
+                {"name": {"$regex": pattern, "$options": "i"}},
+                projection,
+            ).limit(12)
+        )
+        return _prefer_doc(matches)
+
     for n in unique:
-        if n in by_name:
-            found[n] = _with_images(by_name[n])
+        doc = _prefer_doc(by_name_groups.get(n) or [])
+        if doc:
+            found[n] = _with_images(doc)
 
     missing = [n for n in unique if n not in found]
     if missing:
         # Case-insensitive exact fallback for stubborn capitalization.
         for n in missing:
-            doc = db.cards.find_one(
-                {"name": {"$regex": f"^{re.escape(n)}$", "$options": "i"}},
-                projection,
-            )
+            doc = _find_regex(f"^{re.escape(n)}$")
             if doc:
                 found[n] = _with_images(doc)
 
     still = [n for n in unique if n not in found]
     if still:
-        # Front-face of DFCs: "Front // Back" → try front only.
+        # Front-face of DFCs: "Front // Back" → try front only / full DFC name.
         for n in still:
             if "//" in n:
                 front = n.split("//", 1)[0].strip()
-                doc = by_name.get(front) or db.cards.find_one(
-                    {"name": {"$regex": f"^{re.escape(front)}$", "$options": "i"}},
-                    projection,
+                doc = _prefer_doc(by_name_groups.get(front) or []) or _find_regex(
+                    f"^{re.escape(front)}$"
                 )
                 if doc:
                     found[n] = _with_images(doc)
                     continue
             # Try matching cards whose name starts with the query (DFC stored as full name).
-            doc = db.cards.find_one(
-                {"name": {"$regex": f"^{re.escape(n)}(\\s*//|$)", "$options": "i"}},
-                projection,
-            )
+            doc = _find_regex(f"^{re.escape(n)}(\\s*//|$)")
             if doc:
                 found[n] = _with_images(doc)
 
