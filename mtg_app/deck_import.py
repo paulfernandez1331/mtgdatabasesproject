@@ -97,6 +97,12 @@ def import_moxfield(url: str) -> ParsedDeck:
     return deck
 
 
+def _archidekt_card_name(entry: dict) -> str | None:
+    card = entry.get("card") or {}
+    oracle = card.get("oracleCard") or {}
+    return oracle.get("name") or card.get("name") or card.get("displayName") or entry.get("name")
+
+
 def import_archidekt(url: str) -> ParsedDeck:
     deck_id = _archidekt_id(url)
     api = f"https://archidekt.com/api/decks/{deck_id}/"
@@ -111,8 +117,7 @@ def import_archidekt(url: str) -> ParsedDeck:
     categories = {c.get("id"): c for c in (data.get("categories") or [])}
     for entry in data.get("cards") or []:
         qty = int(entry.get("quantity") or 1)
-        card = entry.get("card") or {}
-        cname = card.get("name") or entry.get("name")
+        cname = _archidekt_card_name(entry)
         if not cname:
             continue
         cat_names = []
@@ -122,7 +127,6 @@ def import_archidekt(url: str) -> ParsedDeck:
             else:
                 meta = categories.get(cat) or {}
                 cat_names.append((meta.get("name") or "").lower())
-        # Also check flags
         if entry.get("commander") or "commander" in cat_names:
             if cname not in commanders:
                 commanders.append(cname)

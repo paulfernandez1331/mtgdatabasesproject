@@ -1,0 +1,69 @@
+# Source: Archidekt 1100027
+# name: GRUUL STAX
+Commander
+1 Neyith of the Dire Hunt
+
+Deck
+1 Thorn Mammoth
+1 Ruric Thar, the Unbowed
+1 Harsh Mentor
+1 Benefactor's Draught
+1 Ulrich of the Krallenhorde // Ulrich, Uncontested Alpha
+1 Traverse the Ulvenwald
+1 Viridian Emissary
+1 Chandra's Ignition
+1 Scab-Clan Berserker
+1 Arcbond
+1 Back to Nature
+1 Hull Breach
+1 Destructive Revelry
+1 Savage Summoning
+1 Gruul Ragebeast
+1 Signal the Clans
+1 War's Toll
+1 Decimate
+1 Gruul Spellbreaker
+1 Ravager Wurm
+1 End-Raze Forerunners
+1 Rhythm of the Wild
+1 Immolation Shaman
+1 Sunder Shaman
+1 Cindervines
+1 God-Pharaoh's Statue
+1 Domri, Anarch of Bolas
+1 Voracious Hydra
+1 Farseek
+1 Sol Ring
+1 Ohran Frostfang
+1 Escape to the Wilds
+1 Gruul Signet
+1 Nature's Lore
+1 Manglehorn
+1 Treeshaker Chimera
+1 Klothys, God of Destiny
+1 Tectonic Giant
+1 Kogla, the Titan Ape
+1 Deflecting Swat
+1 Chaos Warp
+1 Elder Gargaroth
+1 Heroic Intervention
+1 Primal Might
+1 Garruk's Uprising
+1 Garruk's Harbinger
+1 Nature's Way
+1 Oracle of Mul Daya
+1 Trinisphere
+1 Blood Moon
+1 Vexing Shusher
+1 Enlarge
+1 Worldly Tutor
+1 Sylvan Library
+1 Kargan Intimidator
+37 Wastes
+1 Mina and Denn, Wildborn
+1 Return of the Wildspeaker
+1 Xenagos, God of Revels
+1 Three Visits
+1 Hunter's Insight
+1 Rampant Growth
+1 Arcane Signet

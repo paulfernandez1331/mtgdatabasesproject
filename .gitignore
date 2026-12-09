@@ -15,6 +15,10 @@ test-mongo-connections.mjs
 smoke_test.py
 agent_drive.py
 agent_drive_result.json
+_tag_search.py
+_tag_search2.py
+_fetch_community_decks.py
+_verify_and_report.py
 package.json
 package-lock.json
 *.log

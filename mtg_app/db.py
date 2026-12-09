@@ -159,11 +159,27 @@ def tag_counts_for_oracle_ids(oracle_ids: list[str]) -> dict[str, set[str]]:
     return out
 
 
+def cmc_by_oracle_ids(oracle_ids: list[str]) -> dict[str, float]:
+    """Map oracle_id -> cmc (one doc per oracle). Missing ids omitted."""
+    if not oracle_ids:
+        return {}
+    db = get_db()
+    out: dict[str, float] = {}
+    for doc in db.cards.find(
+        {"oracle_id": {"$in": list(dict.fromkeys(oracle_ids))}},
+        {"oracle_id": 1, "cmc": 1},
+    ):
+        oid = doc.get("oracle_id")
+        if oid and oid not in out and doc.get("cmc") is not None:
+            out[oid] = float(doc["cmc"])
+    return out
+
+
 def find_combos_in_deck(
     oracle_ids: list[str],
     *,
-    max_pieces: int = 4,
-    limit: int = 40,
+    max_pieces: int = 5,
+    limit: int = 60,
 ) -> list[dict[str, Any]]:
     """Return combo variants fully contained in the deck's oracle set."""
     if not oracle_ids:

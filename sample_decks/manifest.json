@@ -10,7 +10,9 @@
     "unresolved": [],
     "source": "MTGJSON VelociRampTor_LCC",
     "releaseDate": "2023-11-17",
-    "code": "LCC"
+    "code": "LCC",
+    "kind": "precon",
+    "archetype": "precon"
   },
   {
     "slug": "eldrazi-unbound",
@@ -23,7 +25,9 @@
     "unresolved": [],
     "source": "MTGJSON EldraziUnbound_CMM",
     "releaseDate": "2023-08-04",
-    "code": "CMM"
+    "code": "CMM",
+    "kind": "precon",
+    "archetype": "precon"
   },
   {
     "slug": "food-and-fellowship",
@@ -37,7 +41,9 @@
     "unresolved": [],
     "source": "MTGJSON FoodAndFellowship_LTC",
     "releaseDate": "2023-06-23",
-    "code": "LTC"
+    "code": "LTC",
+    "kind": "precon",
+    "archetype": "precon"
   },
   {
     "slug": "quick-draw",
@@ -50,6 +56,112 @@
     "unresolved": [],
     "source": "MTGJSON QuickDraw_OTC",
     "releaseDate": "2024-04-19",
-    "code": "OTC"
+    "code": "OTC",
+    "kind": "precon",
+    "archetype": "precon"
+  },
+  {
+    "slug": "kinnan-bonder-prodigy",
+    "name": "Kinnan, Bonder Prodigy",
+    "file": "sample_decks/kinnan-bonder-prodigy.txt",
+    "commanders": [
+      "Kinnan, Bonder Prodigy"
+    ],
+    "total_cards": 100,
+    "unresolved": [],
+    "source": "Archidekt 500009",
+    "archetype": "combo",
+    "kind": "community"
+  },
+  {
+    "slug": "kenrith-the-choices-king",
+    "name": "Kenrith the Choices King",
+    "file": "sample_decks/kenrith-the-choices-king.txt",
+    "commanders": [
+      "Kenrith, the Returned King"
+    ],
+    "total_cards": 100,
+    "unresolved": [],
+    "source": "Archidekt 600016",
+    "archetype": "goodstuff",
+    "kind": "community"
+  },
+  {
+    "slug": "atraxa-preators-voice-pw",
+    "name": "Atraxa, Preators' Voice PW",
+    "file": "sample_decks/atraxa-preators-voice-pw.txt",
+    "commanders": [
+      "Atraxa, Praetors' Voice"
+    ],
+    "total_cards": 100,
+    "unresolved": [],
+    "source": "Archidekt 650002",
+    "archetype": "midrange",
+    "kind": "community"
+  },
+  {
+    "slug": "korvold",
+    "name": "Korvold",
+    "file": "sample_decks/korvold.txt",
+    "commanders": [
+      "Korvold, Fae-Cursed King"
+    ],
+    "total_cards": 100,
+    "unresolved": [],
+    "source": "Archidekt 650013",
+    "archetype": "aristocrats",
+    "kind": "community"
+  },
+  {
+    "slug": "a-terrifying-mirror",
+    "name": "A Terrifying Mirror",
+    "file": "sample_decks/a-terrifying-mirror.txt",
+    "commanders": [
+      "Yuriko, the Tiger's Shadow"
+    ],
+    "total_cards": 100,
+    "unresolved": [],
+    "source": "Archidekt 690008",
+    "archetype": "tempo",
+    "kind": "community"
+  },
+  {
+    "slug": "i-found-out-the-power-of-rhys",
+    "name": "I found out the power of rhys",
+    "file": "sample_decks/i-found-out-the-power-of-rhys.txt",
+    "commanders": [
+      "Rhys the Redeemed"
+    ],
+    "total_cards": 100,
+    "unresolved": [],
+    "source": "Archidekt 690013",
+    "archetype": "tokens",
+    "kind": "community"
+  },
+  {
+    "slug": "ur-niv-mizzet-spell-slinger",
+    "name": "UR  Niv-mizzet spell slinger",
+    "file": "sample_decks/ur-niv-mizzet-spell-slinger.txt",
+    "commanders": [
+      "Niv-Mizzet, Parun"
+    ],
+    "total_cards": 100,
+    "unresolved": [],
+    "source": "Archidekt 1200001",
+    "archetype": "spellslinger",
+    "kind": "community"
+  },
+  {
+    "slug": "gruul-stax",
+    "name": "GRUUL STAX",
+    "file": "sample_decks/gruul-stax.txt",
+    "commanders": [
+      "Neyith of the Dire Hunt"
+    ],
+    "total_cards": 100,
+    "unresolved": [],
+    "source": "Archidekt 1100027",
+    "archetype": "stax",
+    "kind": "community"
   }
 ]

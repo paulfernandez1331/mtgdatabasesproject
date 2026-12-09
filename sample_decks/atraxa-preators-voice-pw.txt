@@ -1,0 +1,101 @@
+# Source: Archidekt 650002
+# name: Atraxa, Preators' Voice PW
+Commander
+1 Atraxa, Praetors' Voice
+
+Deck
+1 Hinterland Harbor
+1 Teferi, Hero of Dominaria
+1 Arbor Elf
+1 Courser of Kruphix
+1 Pernicious Deed
+1 Flooded Grove
+1 Path to Exile
+1 Genesis Hydra
+1 Wall of Roots
+1 Vraska, Relic Seeker
+1 Glacial Fortress
+1 Sunpetal Grove
+1 Drowned Catacomb
+1 Cascading Cataracts
+1 Irrigated Farmland
+1 Scattered Groves
+1 Walking Ballista
+1 Ghostly Prison
+1 Nissa, Vital Force
+1 Blooming Marsh
+1 Dovin Baan
+1 Ob Nixilis Reignited
+1 Phyrexian Arena
+1 Kiora, Master of the Depths
+2 Island
+2 Swamp
+1 Nevinyrral's Disk
+1 Caves of Koilos
+1 Propaganda
+1 Ashiok, Nightmare Weaver
+1 Eternal Witness
+1 Vraska the Unseen
+1 Chromatic Lantern
+1 Overgrown Tomb
+1 Solemn Simulacrum
+1 Dismember
+1 Cultivate
+2 Plains
+2 Forest
+1 Dueling Grounds
+1 Wood Elves
+1 Rampant Growth
+1 Mystic Remora
+1 Fyndhorn Elves
+1 Cast Down
+1 Llanowar Elves
+1 Underground River
+1 Temple of the False God
+1 Sungrass Prairie
+1 Exotic Orchard
+1 Darkwater Catacombs
+1 Command Tower
+1 Sol Ring
+1 Simic Signet
+1 Orzhov Signet
+1 Golgari Signet
+1 Fellwar Stone
+1 Putrefy
+1 Kalonian Hydra
+1 Tezzeret's Gambit
+1 Deepglow Skate
+1 Doubling Season
+1 Morphic Pool
+1 Woodland Cemetery
+1 Shalai, Voice of Plenty
+1 Watery Grave
+1 Thief of Sanity
+1 Mortify
+1 Hallowed Fountain
+1 Godless Shrine
+1 Breeding Pool
+1 Incubation Druid
+1 Karn's Bastion
+1 Vivien, Champion of the Wilds
+1 Nissa, Who Shakes the World
+1 Spark Double
+1 Fact or Fiction
+1 Silent Clearing
+1 Vivien, Arkbow Ranger
+1 Sakura-Tribe Elder
+1 Llanowar Wastes
+1 Beast Within
+1 Beanstalk Giant // Fertile Footsteps
+1 Faeburrow Elder
+1 Ash Barrens
+1 Elves of Deep Shadow
+1 Night's Whisper
+1 Enlightened Tutor
+1 Ashiok, Nightmare Muse
+1 Heliod, Sun-Crowned
+1 Dryad of the Ilysian Grove
+1 Heartless Act
+1 Indatha Triome
+1 Nissa, Voice of Zendikar
+1 Tireless Tracker

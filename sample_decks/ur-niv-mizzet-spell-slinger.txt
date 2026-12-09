@@ -1,0 +1,84 @@
+# Source: Archidekt 1200001
+# name: UR  Niv-mizzet spell slinger
+Commander
+1 Niv-Mizzet, Parun
+
+Deck
+1 Reliquary Tower
+1 Reforge the Soul
+1 Vandalblast
+1 Shivan Reef
+1 Mana Geyser
+1 Navigation Orb
+1 Storm-Kiln Artist
+1 Archmage Emeritus
+1 Arcane Lighthouse
+1 Big Score
+1 Third Path Iconoclast
+1 Bolt Bend
+1 Sulfur Falls
+1 Izzet Signet
+1 Castle Vantress
+1 Izzet Boilerworks
+1 Mystic Remora
+1 Visions of Ruin
+1 Forgotten Cave
+1 Galvanic Iteration
+1 Command Tower
+1 Runaway Steam-Kin
+1 Fire Diamond
+1 Talrand, Sky Summoner
+1 Solemn Simulacrum
+1 Grapeshot
+1 Dack Fayden
+1 Slip Out the Back
+1 Wash Away
+1 Leadership Vacuum
+1 Wandering Fumarole
+1 Temple of Epiphany
+1 Consider
+1 Riverglide Pathway // Lavaglide Pathway
+1 Cascade Bluffs
+1 Mizzix's Mastery
+1 River's Rebuke
+1 Counterspell
+1 Pact of Negation
+1 Arcane Denial
+1 Disallow
+1 Evacuation
+1 Sky Diamond
+1 Arcane Signet
+1 Talisman of Creativity
+1 Narset, Parter of Veils
+1 Brainstorm
+1 Negate
+1 Chaos Warp
+1 Reality Shift
+1 Echo of Eons
+1 Counterflux
+1 Mizzium Mortars
+1 Blasphemous Act
+1 Time Warp
+1 Serum Visions
+1 Sol Ring
+1 Tolarian Winds
+11 Mountain
+12 Island
+1 Lightning Greaves
+1 Skyclave Relic
+1 Opt
+1 Baral, Chief of Compliance
+1 Goblin Electromancer
+1 Valakut Awakening // Valakut Stoneforge
+1 Rewind
+1 Wheel of Misfortune
+1 Jeska's Will
+1 Faithless Looting
+1 Chromatic Lantern
+1 Rapid Hybridization
+1 Thrill of Possibility
+1 Past in Flames
+1 Windfall
+1 Preordain
+1 Gitaxian Probe
+1 Sakashima the Impostor

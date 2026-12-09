@@ -7,7 +7,7 @@ import traceback
 import pandas as pd
 import streamlit as st
 
-from mtg_app.categories import CATEGORY_LABELS
+from mtg_app.categories import CATEGORY_LABELS, CATEGORY_ORDER, CATEGORY_WEIGHTS
 from mtg_app.db import ConfigError, get_db
 from mtg_app.deck_import import ImportError_, deck_from_input
 from mtg_app.samples import sample_meta, sample_names, sample_text
@@ -20,12 +20,12 @@ st.set_page_config(
 )
 
 DECK_COLORS = ["#0f766e", "#b45309", "#1d4ed8", "#9f1239", "#4d7c0f", "#7c2d12"]
-CAT_ORDER = list(CATEGORY_LABELS.keys())
+CAT_ORDER = list(CATEGORY_ORDER)
 CAT_LABELS_ORDERED = [CATEGORY_LABELS[k] for k in CAT_ORDER]
+DEFAULT_WEIGHTS = {k: float(CATEGORY_WEIGHTS[k]) for k in CAT_ORDER}
 
 
 def _inject_css() -> None:
-    # User-requested visual polish beyond theme tokens.
     st.html(
         """
 <style>
@@ -98,7 +98,20 @@ def _inject_css() -> None:
   margin-bottom: 0.55rem;
   border: 1px solid #d6cbb8;
 }
-div[data-testid="stMarkdown"] strong { color: #1c1917; }
+.vs-badge {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  margin-right: 0.25rem;
+  margin-bottom: 0.2rem;
+  border: 1px solid #cbbfaa;
+  background: #fff;
+  color: #44403c;
+}
+.vs-badge.up { background: #dcfce7; border-color: #86efac; color: #166534; }
+.vs-badge.down { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
 </style>
 """
     )
@@ -129,28 +142,22 @@ def _radar_option(pod: list[dict], colors: list[str]) -> dict:
         "tooltip": {"trigger": "item"},
         "legend": {
             "bottom": 0,
-            "textStyle": {"fontSize": 14, "fontWeight": 600},
+            "textStyle": {"fontSize": 13, "fontWeight": 600},
         },
         "radar": {
             "indicator": indicators,
-            "radius": "62%",
-            "center": ["50%", "48%"],
+            "radius": "58%",
+            "center": ["50%", "46%"],
             "axisName": {
                 "color": "#1c1917",
-                "fontSize": 14,
+                "fontSize": 12,
                 "fontWeight": 700,
             },
             "splitArea": {"areaStyle": {"color": ["#f7f3eb", "#efe7da"]}},
             "axisLine": {"lineStyle": {"color": "#cbbfaa"}},
             "splitLine": {"lineStyle": {"color": "#d6cbb8"}},
         },
-        "series": [
-            {
-                "type": "radar",
-                "data": series_data,
-                "symbolSize": 7,
-            }
-        ],
+        "series": [{"type": "radar", "data": series_data, "symbolSize": 6}],
     }
 
 
@@ -162,17 +169,17 @@ def _per_deck_bars(d: dict, color: str) -> dict:
         "color": [color],
         "dataset": {"source": rows},
         "tooltip": {"trigger": "item", "formatter": "{b}: {c}"},
-        "grid": {"left": 130, "right": 56, "top": 8, "bottom": 8},
+        "grid": {"left": 150, "right": 56, "top": 8, "bottom": 8},
         "xAxis": {
             "type": "value",
-            "max": 100,
+            "max": 125,
             "axisLabel": {"fontSize": 12},
             "splitLine": {"lineStyle": {"color": "#e7dece"}},
         },
         "yAxis": {
             "type": "category",
             "inverse": True,
-            "axisLabel": {"fontSize": 13, "fontWeight": 600},
+            "axisLabel": {"fontSize": 12, "fontWeight": 600},
             "axisTick": {"show": False},
             "axisLine": {"show": False},
         },
@@ -180,7 +187,7 @@ def _per_deck_bars(d: dict, color: str) -> dict:
             {
                 "type": "bar",
                 "encode": {"x": "score", "y": "category"},
-                "barMaxWidth": 16,
+                "barMaxWidth": 14,
                 "label": {
                     "show": True,
                     "position": "right",
@@ -194,6 +201,54 @@ def _per_deck_bars(d: dict, color: str) -> dict:
     }
 
 
+def _vs_badges_html(d: dict) -> str:
+    bits = []
+    for c in CAT_ORDER:
+        m = float(d["opponent_multipliers"].get(c, 1.0))
+        if abs(m - 1.0) < 0.03:
+            continue
+        cls = "up" if m > 1 else "down"
+        bits.append(
+            f'<span class="vs-badge {cls}" title="Base {d["category_scores_base"][c]:.0f} → '
+            f'{d["category_scores"][c]:.0f}">'
+            f"{CATEGORY_LABELS[c]} ×{m:.2f}</span>"
+        )
+    if not bits:
+        return '<span class="vs-badge">vs this pod: no category shifts</span>'
+    return (
+        '<div><span class="vs-badge">vs this pod</span> '
+        + "".join(bits)
+        + "</div>"
+    )
+
+
+def _weight_controls() -> dict[str, float]:
+    st.sidebar.subheader("Category weights")
+    st.sidebar.caption("Overall score = weighted average of category scores.")
+    if st.sidebar.button("Reset weights", icon=":material/restart_alt:", key="reset_weights"):
+        for c in CAT_ORDER:
+            st.session_state[f"w_{c}"] = DEFAULT_WEIGHTS[c]
+        st.rerun()
+
+    weights: dict[str, float] = {}
+    with st.sidebar.expander("Adjust weights", expanded=False):
+        for c in CAT_ORDER:
+            key = f"w_{c}"
+            if key not in st.session_state:
+                st.session_state[key] = DEFAULT_WEIGHTS[c]
+            weights[c] = st.slider(
+                CATEGORY_LABELS[c],
+                min_value=0.0,
+                max_value=2.0,
+                step=0.05,
+                key=key,
+            )
+    # Ensure weights dict always populated even if expander not opened
+    for c in CAT_ORDER:
+        weights[c] = float(st.session_state.get(f"w_{c}", DEFAULT_WEIGHTS[c]))
+    return weights
+
+
 def main() -> None:
     if "n_decks" not in st.session_state:
         st.session_state.n_decks = 4
@@ -203,19 +258,14 @@ def main() -> None:
         """
 <div class="hero-band">
   <h1>Commander pod rater</h1>
-  <p>Compare 2–6 decks <strong>relative to each other</strong> using live MongoDB tags and combo variants. Scores are pod-relative (0–100), never absolute.</p>
+  <p>Compare 2–6 decks <strong>relative to each other</strong> using live MongoDB tags and combo variants. Scores are pod-relative (share of the leader = 100), then nudged by what the rest of the pod brings.</p>
 </div>
 """
     )
 
     with st.sidebar:
         st.header("Pod setup")
-        n = st.slider(
-            "Decks in pod",
-            min_value=2,
-            max_value=6,
-            key="n_decks",
-        )
+        n = st.slider("Decks in pod", min_value=2, max_value=6, key="n_decks")
         st.divider()
         st.markdown("**Data source**")
         try:
@@ -229,6 +279,8 @@ def main() -> None:
             st.error(f"MongoDB connection failed: {e}", icon=":material/error:")
             st.stop()
         st.caption("Uses `MONGODB_URI` only. No database writes.")
+
+    weights = _weight_controls()
 
     deck_inputs: list[dict] = []
     names = sample_names()
@@ -259,9 +311,12 @@ def main() -> None:
                     key=f"sample_{i}",
                 )
                 meta = sample_meta(sample)
+                kind = meta.get("kind") or "sample"
+                arch = meta.get("archetype") or "—"
                 st.caption(
-                    f"Official precon · {meta.get('code')} · {meta.get('total_cards')} cards · "
-                    f"Commander(s): {', '.join(meta.get('commanders') or [])}"
+                    f"{kind} · {arch} · {meta.get('total_cards')} cards · "
+                    f"Commander(s): {', '.join(meta.get('commanders') or [])} · "
+                    f"{meta.get('source')}"
                 )
                 with st.expander("Preview list"):
                     st.code(sample_text(sample), language="text")
@@ -298,8 +353,8 @@ def main() -> None:
 
     if not run:
         st.info(
-            "Configure each deck tab, then rate the pod. Category and overall scores "
-            "are normalized only against the decks you submit.",
+            "Configure each deck tab, then rate the pod. Category scores are "
+            "each deck’s share of the pod leader (100), then adjusted for opponent pressure.",
             icon=":material/info:",
         )
         return
@@ -350,13 +405,13 @@ def main() -> None:
         )
         return
 
-    pod = relative_pod_scores(analyses)
+    pod = relative_pod_scores(analyses, weights=weights)
     colors = [DECK_COLORS[i % len(DECK_COLORS)] for i in range(len(pod))]
 
     st.subheader("Pod ranking")
     st.caption(
-        "Overall score is a weighted blend of pod-relative category scores (0–100). "
-        "The strongest deck in a quiet pod can look high — that only means it led this group."
+        "Overall is a weighted average of category scores. "
+        "Each category starts as share-of-leader (best in pod = 100), then × opponent-pressure (0.75–1.25)."
     )
 
     rank_cols = st.columns(len(pod))
@@ -377,6 +432,7 @@ def main() -> None:
   <div class="score" style="color:{color};">{d["overall"]:.0f}</div>
   <p class="name">{d["name"]}</p>
   <p class="cmd">{cmds}</p>
+  {_vs_badges_html(d)}
 </div>
 """
             )
@@ -384,10 +440,10 @@ def main() -> None:
     left, right = st.columns((1.15, 1), gap="large")
     with left:
         st.subheader("Category radar")
-        st.caption("Each axis is that category’s score relative to this pod (0–100).")
+        st.caption("Adjusted category scores after opponent pressure (can exceed 100 slightly).")
         st.echarts_chart(
             _radar_option(pod, colors),
-            height=520,
+            height=560,
             alt="Radar chart of pod-relative category scores for each deck",
         )
     with right:
@@ -408,9 +464,10 @@ def main() -> None:
         st.dataframe(overview, hide_index=True, width="stretch", alt="Pod overview table")
         st.markdown("**How to read scores**")
         st.markdown(
-            "- **100** in a category = highest raw signal in this pod\n"
-            "- **0** = lowest in this pod\n"
-            "- If everyone ties, all decks get **50** in that category"
+            "- **100** in a category = tied for the pod’s best raw signal\n"
+            "- Others = `100 × (your raw / leader raw)`\n"
+            "- All-zero category ⇒ everyone gets **0**\n"
+            "- **vs this pod** badges show opponent-pressure multipliers"
         )
 
     st.subheader("Category breakdown")
@@ -426,32 +483,29 @@ def main() -> None:
                     "show": True,
                     "position": "right",
                     "formatter": "{c}",
-                    "fontSize": 12,
+                    "fontSize": 11,
                     "fontWeight": 700,
                 },
                 "barGap": "20%",
-                "barMaxWidth": 14,
+                "barMaxWidth": 12,
             }
         )
     grouped = {
         "color": colors,
         "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}},
-        "legend": {
-            "top": 0,
-            "textStyle": {"fontSize": 14, "fontWeight": 600},
-        },
-        "grid": {"left": 150, "right": 48, "top": 48, "bottom": 24},
+        "legend": {"top": 0, "textStyle": {"fontSize": 13, "fontWeight": 600}},
+        "grid": {"left": 160, "right": 48, "top": 48, "bottom": 24},
         "xAxis": {
             "type": "value",
-            "max": 100,
-            "axisLabel": {"fontSize": 13},
+            "max": 125,
+            "axisLabel": {"fontSize": 12},
             "splitLine": {"lineStyle": {"color": "#e7dece"}},
         },
         "yAxis": {
             "type": "category",
             "data": CAT_LABELS_ORDERED,
             "inverse": True,
-            "axisLabel": {"fontSize": 14, "fontWeight": 700},
+            "axisLabel": {"fontSize": 13, "fontWeight": 700},
             "axisTick": {"show": False},
             "axisLine": {"show": False},
         },
@@ -459,7 +513,7 @@ def main() -> None:
     }
     st.echarts_chart(
         grouped,
-        height=max(420, 56 * len(CAT_ORDER)),
+        height=max(480, 42 * len(CAT_ORDER)),
         alt="Grouped horizontal bar chart of category scores by deck",
     )
 
@@ -475,11 +529,10 @@ def main() -> None:
                 if d.get("commander_images"):
                     for img in d["commander_images"][:2]:
                         st.image(img, width=280, alt=f"Commander art for {d['name']}")
-                meta_box = st.container()
-                with meta_box:
+                with st.container():
                     st.markdown(
                         f"**Commanders:** {', '.join(d['commanders']) or '—'}  \n"
-                        f"**Color identity:** {''.join(d['color_identity']) or '—'}  \n"
+                        f"**Color identity:** {''.join(d['color_identity']) or 'C'}  \n"
                         f"**Cards counted:** {d['card_count']} · "
                         f"**Unique resolved:** {d['resolved_count']}"
                         + (
@@ -488,12 +541,13 @@ def main() -> None:
                             else ""
                         )
                     )
+                    st.html(_vs_badges_html(d))
                     for reason in d["reasons"]:
                         st.write(f"- {reason}")
 
             st.echarts_chart(
                 _per_deck_bars(d, color),
-                height=340,
+                height=420,
                 alt=f"Category scores for {d['name']}",
             )
 
@@ -501,8 +555,10 @@ def main() -> None:
                 [
                     {
                         "Category": CATEGORY_LABELS[k],
-                        "Raw signal": round(d["raw"][k], 2),
-                        "Pod score (0–100)": round(d["category_scores"][k], 1),
+                        "Raw signal": round(d["raw"][k], 3),
+                        "Base (share of leader)": round(d["category_scores_base"][k], 1),
+                        "vs pod ×": round(d["opponent_multipliers"][k], 2),
+                        "Adjusted score": round(d["category_scores"][k], 1),
                     }
                     for k in CAT_ORDER
                 ]
@@ -511,19 +567,16 @@ def main() -> None:
                 raw_tbl,
                 hide_index=True,
                 width="stretch",
-                alt=f"Raw and scored categories for {d['name']}",
+                alt=f"Category breakdown for {d['name']}",
             )
 
-            if d["combos"]:
-                st.markdown("**Contained combo variants**")
-                for combo in d["combos"][:6]:
-                    produces = ", ".join((combo.get("produces") or [])[:3]) or "—"
-                    pieces = ", ".join(
-                        c.get("name", "?") for c in combo.get("cards") or []
-                    )
+            if d.get("combo_details"):
+                st.markdown("**Contained combo variants** (weighted by cheapness/compactness)")
+                for combo in d["combo_details"][:8]:
                     st.caption(
-                        f"`{combo.get('bracketTag')}` · pop {combo.get('popularity', 0)} · "
-                        f"{pieces} → {produces}"
+                        f"`{combo.get('bracketTag')}` · {combo['n_cards']} cards · "
+                        f"MV {combo['total_mv']:.1f} · weight {combo['weight']:.4f} · "
+                        f"{combo['cards']} → {combo['produces']}"
                     )
             if d["unresolved"]:
                 st.warning(
@@ -537,9 +590,9 @@ def main() -> None:
         st.markdown(
             """
 - Tag categories come from Scryfall Tagger slugs on deck `oracle_id`s (`taggings`).
-- Combo potential counts `variants` whose piece `oracleId`s are a subset of the deck.
-- Each category is **min–max normalized inside this pod only**, then scaled to 0–100.
-- Overall score is a **weighted average** of those category scores.
+- Combo potential weights each contained `variants` combo by low card count + low total CMC (popularity/bracket secondary).
+- Category score = share of the pod leader’s raw signal × 100, then × opponent-pressure (0.75–1.25).
+- Overall = weighted average of adjusted category scores (sidebar sliders).
 - Read-only MongoDB via `MONGODB_URI`. No writes.
             """
         )

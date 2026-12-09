@@ -1,0 +1,79 @@
+# Source: Archidekt 690008
+# name: A Terrifying Mirror
+Commander
+1 Yuriko, the Tiger's Shadow
+
+Deck
+1 Tetsuko Umezawa, Fugitive
+1 Twilight Prophet
+1 Arcane Adaptation
+1 Spell Swindle
+1 Drowned Catacomb
+1 Clone Legion
+1 Silumgar's Command
+1 Mind's Dilation
+1 Skeleton Key
+1 Gudul Lurker
+1 Temporal Trespass
+1 Dissipate
+1 Prowler's Helm
+1 Dimir Keyrune
+1 Artful Dodge
+1 Blighted Agent
+1 Conspiracy
+1 Ruinous Path
+1 Ponder
+1 Aether Gale
+1 Watery Grave
+1 Nightveil Sprite
+1 Price of Fame
+1 Discovery // Dispersal
+1 Whirler Rogue
+1 Teferi's Time Twist
+1 Lazotep Plating
+14 Snow-Covered Swamp
+14 Snow-Covered Island
+1 Ingenious Infiltrator
+1 Cunning Evasion
+1 Phantom Warrior
+1 Reality Shift
+1 Murderous Rider // Swift End
+1 Faerie Conclave
+1 Whispersilk Cloak
+1 Ornithopter
+1 Burnished Hart
+1 Commit // Memory
+1 Extract from Darkness
+1 Tragic Slip
+1 Reckless Imp
+1 Treasure Cruise
+1 Temporal Mastery
+1 Soothsaying
+1 Preordain
+1 Phyrexian Ingester
+1 Ninja of the Deep Hours
+1 Jace's Phantasm
+1 Inkfathom Divers
+1 Fogwalker
+1 Fblthp, the Lost
+1 Dream Cache
+1 Counterspell
+1 Cloak of Mists
+1 Aminatou's Augury
+1 Torgaar, Famine Incarnate
+1 Void Beckoner
+1 Ukkima, Stalking Shadow
+1 Sunken Hollow
+1 Rogue's Passage
+1 Reliquary Tower
+1 Shriekmaw
+1 Whiplash Trap
+1 Evolving Wilds
+1 Solemn Simulacrum
+1 Dismal Backwater
+1 Gonti, Lord of Luxury
+1 Baleful Strix
+1 Phyrexian Metamorph
+1 Brainstorm
+1 Inkwell Leviathan
+1 Invisibility

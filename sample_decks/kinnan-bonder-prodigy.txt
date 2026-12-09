@@ -1,0 +1,88 @@
+# Source: Archidekt 500009
+# name: Kinnan, Bonder Prodigy
+Commander
+1 Kinnan, Bonder Prodigy
+
+Deck
+1 Hinterland Harbor
+1 Mox Amber
+1 Freed from the Real
+1 Jin-Gitaxias, Core Augur
+1 Mana Drain
+1 Song of the Dryads
+1 Thrasios, Triton Hero
+1 Swan Song
+1 Imprisoned in the Moon
+1 Force of Will
+1 Sylvan Library
+1 Stroke of Genius
+1 Pongify
+1 Flooded Strand
+1 Polluted Delta
+1 Windswept Heath
+1 Wooded Foothills
+1 Fyndhorn Elves
+1 City of Brass
+1 Mana Confluence
+1 Springleaf Drum
+1 Sylvan Caryatid
+1 Blightsteel Colossus
+1 Training Grounds
+1 Joraga Treespeaker
+1 Fabricate
+1 Delay
+1 Chromatic Sphere
+1 Merchant Scroll
+1 Long-Term Plans
+1 Pemmin's Aura
+1 Tarnished Citadel
+1 Worldly Tutor
+1 Grim Monolith
+1 Gilded Drake
+1 Mox Diamond
+1 Sylvan Tutor
+1 Mystic Remora
+1 Elvish Mystic
+1 Trophy Mage
+1 Basalt Monolith
+1 Spellseeker
+1 Ponder
+1 Disdainful Stroke
+1 Mana Vault
+1 Breeding Pool
+1 Biomancer's Familiar
+1 Simic Signet
+1 Rapid Hybridization
+1 Paradise Druid
+10 Snow-Covered Forest
+9 Snow-Covered Island
+1 Force of Negation
+1 Prismatic Vista
+1 Waterlogged Grove
+1 Talisman of Curiosity
+1 Llanowar Tribe
+1 Reality Shift
+1 Fabled Passage
+1 Kenrith's Transformation
+1 Mana Crypt
+1 Chromatic Star
+1 Nature's Claim
+1 Llanowar Elves
+1 Bloom Tender
+1 Birds of Paradise
+1 Preordain
+1 Negate
+1 Counterspell
+1 Brainstorm
+1 Arcane Denial
+1 Verdant Catacombs
+1 Misty Rainforest
+1 Scalding Tarn
+1 Arcane Signet
+1 Command Tower
+1 Sol Ring
+1 Fierce Guardianship
+1 Yavimaya Coast
+1 Reclamation Sage
+1 Beast Within
+1 Whir of Invention

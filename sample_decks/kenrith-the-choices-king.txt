@@ -1,0 +1,100 @@
+# Source: Archidekt 600016
+# name: Kenrith the Choices King
+Commander
+1 Kenrith, the Returned King
+
+Deck
+1 Tempt with Glory
+1 Mana-Charged Dragon
+1 Primal Growth
+1 Sylvan Offering
+1 Scattered Groves
+1 Sheltered Thicket
+1 Collective Voyage
+1 Forbidden Orchard
+1 Ballot Broker
+1 Protector of the Crown
+1 Illusion of Choice
+1 Capital Punishment
+1 Marchesa's Decree
+1 Skyline Despot
+1 Regal Behemoth
+1 Selvala's Stampede
+1 Throne of the High City
+1 Tainted Remedy
+1 Benevolent Offering
+1 Intellectual Offering
+1 Infernal Offering
+1 Brago's Representative
+1 Council's Judgment
+1 Custodi Squire
+1 Plea for Power
+1 Split Decision
+1 Bite of the Black Rose
+1 Tyrant's Choice
+1 Magister of Worth
+1 Coercive Portal
+1 City of Brass
+1 Mana Confluence
+1 Tempt with Reflections
+1 Tempt with Immortality
+1 Tempt with Vengeance
+1 Alliance of Arms
+1 Training Grounds
+1 Perilous Forays
+1 Heartstone
+1 Bayou
+1 Savannah
+1 Taiga
+1 Tropical Island
+1 Murmuring Bosk
+1 Fellwar Stone
+1 Volcanic Offering
+1 Shared Trauma
+1 Minds Aglow
+1 Veteran Explorer
+1 Skyshroud Claim
+1 Pir's Whim
+1 Khorvath's Fury
+1 Virtus's Maneuver
+1 Zndrsplt's Judgment
+1 Regna's Sanction
+1 Far Wanderings
+1 Temple Garden
+1 Overgrown Tomb
+1 Stomping Ground
+1 Breeding Pool
+1 Biomancer's Familiar
+1 Smothering Tithe
+1 Scheming Symmetry
+1 Pendant of Prosperity
+1 Ghostly Prison
+1 Wishclaw Talisman
+1 Queen Marchesa
+1 Tempt with Discovery
+1 Nature's Lore
+1 Farseek
+1 Borderland Explorer
+1 Path to Exile
+1 Palace Jailer
+1 Lieutenants of the Guard
+1 Dryad of the Ilysian Grove
+1 Fertilid
+1 Arcane Signet
+1 Migration Path
+1 Command Tower
+1 Exotic Orchard
+1 Wilderness Reclamation
+1 Cultivate
+1 Humble Defector
+1 Zirda, the Dawnwaker
+1 Ketria Triome
+1 Raugrin Triome
+1 Savai Triome
+1 Zagoth Triome
+1 Indatha Triome
+3 Forest
+1 Mountain
+2 Swamp
+1 Island
+3 Plains
