@@ -23,6 +23,24 @@ st.set_page_config(
 DECK_COLORS = ["#2DD4BF", "#F59E0B", "#38BDF8", "#F472B6", "#A3E635", "#FB7185"]
 CAT_ORDER = list(CATEGORY_ORDER)
 CAT_LABELS_ORDERED = [CATEGORY_LABELS[k] for k in CAT_ORDER]
+# Short unique radar axis labels (must stay distinct — no duplicate ring names).
+# Keep adjacent axes short so bottom labels (Prot / Recur) don't collide.
+RADAR_AXIS_LABELS = {
+    "removal": "Spot removal",
+    "board_wipes": "Board wipes",
+    "ramp": "Ramp",
+    "card_draw": "Draw",
+    "tutors": "Tutors",
+    "interaction": "Interact",
+    "protection": "Prot.",
+    "recursion": "Recur.",
+    "stax": "Stax",
+    "drain": "Drain",
+    "go_wide": "Go-wide",
+    "silence_flash": "Silence",
+    "combo": "Combo",
+}
+RADAR_LABELS_ORDERED = [RADAR_AXIS_LABELS.get(k, CATEGORY_LABELS[k]) for k in CAT_ORDER]
 DEFAULT_WEIGHTS = {k: float(CATEGORY_WEIGHTS[k]) for k in CAT_ORDER}
 SOURCE_OPTIONS = ["Sample", "Paste", "Link"]
 SOURCE_TO_MODE = {
@@ -171,6 +189,86 @@ div[data-testid="stToolbar"] { display: none; }
 .deck-banner.compact .deck-banner-text .name { font-size: 0.82rem; }
 .deck-banner.compact .deck-banner-text .cmd { display: none; }
 .deck-banner.compact .deck-banner-text { padding: 0.35rem 0.6rem 0.4rem; }
+
+.detail-header {
+  display: grid;
+  grid-template-columns: minmax(140px, 260px) minmax(0, 1fr);
+  gap: 0.85rem 1.1rem;
+  align-items: stretch;
+  max-width: min(1100px, 100%);
+  max-height: clamp(180px, 22vh, 240px);
+  margin: 0 0 0.85rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 16px;
+  overflow: hidden;
+  background: linear-gradient(165deg, rgba(26, 34, 46, 0.96), rgba(15, 20, 28, 0.92));
+  box-shadow: var(--shadow);
+}
+.detail-header .detail-art {
+  position: relative;
+  min-height: 0;
+  height: clamp(180px, 22vh, 240px);
+  background: #0B0F14;
+}
+.detail-header .detail-art .deck-banner-arts,
+.detail-header .detail-art .deck-banner-art {
+  position: absolute; inset: 0;
+}
+.detail-header .detail-art .deck-banner-art {
+  background-size: cover; background-position: center 28%;
+}
+.detail-header .detail-art .partner-a { clip-path: polygon(0 0, 62% 0, 38% 100%, 0 100%); }
+.detail-header .detail-art .partner-b { clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%); }
+.detail-header .detail-side {
+  padding: 0.7rem 0.95rem 0.75rem 0;
+  min-width: 0;
+  display: flex; flex-direction: column; gap: 0.35rem;
+  overflow: auto; max-height: clamp(180px, 22vh, 240px);
+}
+.detail-header .detail-side .rank {
+  font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase;
+  font-weight: 700; color: var(--muted); margin: 0;
+}
+.detail-header .detail-side .score {
+  font-family: Fraunces, serif; font-size: clamp(1.8rem, 2.4vw, 2.4rem);
+  line-height: 1; font-weight: 700; margin: 0; color: var(--ink);
+}
+.detail-header .detail-side .name {
+  font-size: 1.05rem; font-weight: 700; margin: 0; color: var(--ink);
+}
+.detail-header .detail-side .cmd {
+  font-size: 0.86rem; color: var(--muted); margin: 0;
+}
+.detail-header .detail-oracle {
+  font-size: 0.78rem; line-height: 1.35; color: #CBD5E1;
+  white-space: pre-wrap; margin: 0.15rem 0 0;
+  display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden;
+}
+.detail-header .detail-accent {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+  background: var(--accent, #2DD4BF);
+}
+.rate-bar { margin-top: 0.65rem; }
+/* ECharts radar/heatmap should fill the bordered panel, not sit in a thin strip. */
+[data-testid="stEChartsChart"],
+div[data-testid="stVegaLiteChart"] {
+  width: 100% !important;
+}
+[data-testid="stEChartsChart"] > div {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+.radar-wrap [data-testid="stEChartsChart"] {
+  max-width: 560px;
+  margin-left: auto;
+  margin-right: auto;
+  min-height: 400px;
+}
+@media (max-width: 900px) {
+  .detail-header { grid-template-columns: 1fr; max-height: none; }
+  .detail-header .detail-art { height: 180px; }
+  .detail-header .detail-side { max-height: none; padding: 0.75rem 0.9rem 0.9rem; }
+}
 .vs-row {
   display: flex; flex-wrap: wrap; gap: 0.28rem; align-items: center;
   min-height: 1.7rem;
@@ -772,90 +870,97 @@ def _radar_point_tip_html(f: dict) -> str:
 
 
 def _radar_option(pod: list[dict], colors: list[str]) -> dict:
-    """Polar spider: line+area for shape, scatter points with pre-baked tips."""
-    n_cat = len(CAT_ORDER)
-    angle_labels = CAT_LABELS_ORDERED + (
-        [CAT_LABELS_ORDERED[0]] if CAT_LABELS_ORDERED else []
-    )
-    series: list[dict] = []
-    for di, d in enumerate(pod):
-        color = colors[di % len(colors)]
-        scores = [
-            round(float(d["category_scores"].get(cat, 0.0)), 1) for cat in CAT_ORDER
+    """Native ECharts radar — closed polygons, unique axis labels, centered."""
+    # Fixed 0–100 scale on every axis (share-of-leader; tip/heatmap keep exact >100).
+    indicators = [{"name": lab, "max": 100, "min": 0} for lab in RADAR_LABELS_ORDERED]
+    series_data = []
+    for i, d in enumerate(pod):
+        color = colors[i % len(colors)]
+        values = [
+            min(100.0, max(0.0, round(float(d["category_scores"].get(c, 0.0)), 1)))
+            for c in CAT_ORDER
         ]
-        if scores:
-            scores = scores + [scores[0]]
-        series.append(
+        tip_lines = []
+        for c in CAT_ORDER:
+            f = _tip_cell_fields(pod, colors, i, c)
+            tip_lines.append(
+                f"{RADAR_AXIS_LABELS.get(c, CATEGORY_LABELS[c])}: "
+                f"{f['adjusted']} ({f['rank']})"
+            )
+        series_data.append(
             {
-                "type": "line",
                 "name": d["name"],
-                "coordinateSystem": "polar",
-                "data": scores,
-                "areaStyle": {"opacity": 0.12, "color": color},
-                "lineStyle": {"width": 3, "color": color},
-                "itemStyle": {"color": color},
-                "symbolSize": 0,
-                "smooth": False,
-                "clip": False,
-                "tooltip": {"show": False},
-                "z": 1,
+                "value": values,
+                "areaStyle": {"opacity": 0.38, "color": color},
+                "lineStyle": {"width": 2.6, "color": color},
+                "itemStyle": {"color": color, "borderWidth": 0},
+                "symbol": "circle",
+                "symbolSize": 7,
+                "tooltip": {
+                    "formatter": (
+                        "<div style='min-width:200px;'>"
+                        f"<div style='display:flex;align-items:center;gap:8px;margin-bottom:6px;'>"
+                        f"<span style='width:10px;height:10px;border-radius:999px;background:{color};"
+                        "display:inline-block;'></span>"
+                        f"<b style='color:#F8FAFC;'>{_esc(d['name'])}</b></div>"
+                        "<div style='font-size:12px;color:#CBD5E1;line-height:1.45;'>"
+                        + "<br/>".join(_esc(t) for t in tip_lines)
+                        + "</div></div>"
+                    )
+                },
             }
         )
-        for ai, cat in enumerate(CAT_ORDER):
-            f = _tip_cell_fields(pod, colors, di, cat)
-            padded: list[float | None] = [None] * (n_cat + 1)
-            padded[ai] = f["score"]
-            series.append(
-                {
-                    "type": "scatter",
-                    "name": d["name"],
-                    "coordinateSystem": "polar",
-                    "data": padded,
-                    "symbolSize": 10,
-                    "itemStyle": {"color": color},
-                    "tooltip": {"formatter": _radar_point_tip_html(f)},
-                    "z": 5,
-                    "legendHoverLink": False,
-                }
-            )
-
+    # Legend is drawn outside the chart (Streamlit caption) so the radar fills the panel.
     return {
         "backgroundColor": "transparent",
-        "color": colors,
+        "color": colors[: len(pod)],
+        "animationDuration": 400,
         "tooltip": {**_tooltip_chrome(), "trigger": "item"},
-        "legend": {
-            "bottom": 0,
-            "data": [d["name"] for d in pod],
-            "textStyle": {**_chart_text_style(), "fontSize": 13},
-        },
-        "angleAxis": {
-            "type": "category",
-            "data": angle_labels,
-            "startAngle": 90,
-            "clockwise": True,
-            "axisLabel": {
-                **_chart_text_style(),
+        "legend": {"show": False},
+        "radar": {
+            "indicator": indicators,
+            "center": ["50%", "52%"],
+            "radius": "75%",
+            # Half-step offset so Prot./Recur. aren't both parked on the bottom rim.
+            "startAngle": 90 + (360 / max(len(indicators), 1)) / 2,
+            "shape": "polygon",
+            "axisName": {
+                "color": "#E2E8F0",
                 "fontWeight": 700,
-                "fontSize": 11,
-                "interval": 0,
+                "fontSize": 12,
+                "fontFamily": "Source Sans 3, Segoe UI, sans-serif",
+                "overflow": "truncate",
+                "width": 86,
             },
-            "axisLine": {"lineStyle": {"color": "#334155"}},
-            "splitLine": {"show": True, "lineStyle": {"color": "#243041"}},
-        },
-        "radiusAxis": {
-            "type": "value",
-            "min": 0,
-            "max": 125,
-            "axisLabel": {"show": False},
-            "axisLine": {"show": False},
-            "splitLine": {"lineStyle": {"color": "#243041"}},
+            "axisNameGap": 16,
+            "splitNumber": 4,
             "splitArea": {
                 "show": True,
-                "areaStyle": {"color": ["rgba(21,27,36,0.25)", "rgba(36,48,65,0.22)"]},
+                "areaStyle": {
+                    "color": [
+                        "rgba(15,20,28,0.55)",
+                        "rgba(36,48,65,0.22)",
+                        "rgba(15,20,28,0.45)",
+                        "rgba(36,48,65,0.18)",
+                    ]
+                },
             },
+            "axisLine": {"lineStyle": {"color": "rgba(148,163,184,0.35)"}},
+            "splitLine": {"lineStyle": {"color": "rgba(148,163,184,0.28)"}},
         },
-        "polar": {"radius": ["16%", "68%"], "center": ["50%", "46%"]},
-        "series": series,
+        "series": [
+            {
+                "type": "radar",
+                "name": "Pod categories",
+                "data": series_data,
+                "symbol": "circle",
+                "symbolSize": 6,
+                "emphasis": {
+                    "lineStyle": {"width": 3.2},
+                    "areaStyle": {"opacity": 0.45},
+                },
+            }
+        ],
     }
 
 
@@ -1126,6 +1231,73 @@ def _deck_banner_html(
 """
 
 
+def _detail_header_html(d: dict, *, color: str, rank: int) -> str:
+    """Compact side-by-side art + score + short oracle for the detail pane."""
+    arts = _commander_arts(d)
+    art_urls = [
+        a.get("art") or a.get("full") or ""
+        for a in arts
+        if a.get("art") or a.get("full")
+    ]
+    cmds = ", ".join(d.get("commanders") or []) or "—"
+    if len(art_urls) >= 2:
+        arts_html = f"""
+<div class="deck-banner-arts">
+  <div class="deck-banner-art partner-a" style="background-image:url('{art_urls[0]}')"></div>
+  <div class="deck-banner-art partner-b" style="background-image:url('{art_urls[1]}')"></div>
+  <div class="deck-banner-seam"></div>
+</div>"""
+    elif art_urls:
+        arts_html = f"""
+<div class="deck-banner-arts">
+  <div class="deck-banner-art" style="background-image:url('{art_urls[0]}')"></div>
+</div>"""
+    else:
+        arts_html = '<div class="deck-banner-arts"></div>'
+
+    oracle_bits: list[str] = []
+    for cmd in (d.get("commander_oracle") or [])[:2]:
+        faces = cmd.get("faces") or []
+        for face in faces[:1]:
+            text = (face.get("oracle_text") or "").strip()
+            if text:
+                oracle_bits.append(text)
+    oracle_block = ""
+    if oracle_bits:
+        oracle_block = (
+            '<div class="detail-oracle">'
+            + _esc("\n\n".join(oracle_bits)[:520])
+            + "</div>"
+        )
+
+    return f"""
+<div class="detail-header" style="--accent:{color}; position:relative;">
+  <div class="detail-accent"></div>
+  <div class="detail-art">{arts_html}</div>
+  <div class="detail-side">
+    <div class="rank">Rank {rank}</div>
+    <div class="score">{d["overall"]:.0f}</div>
+    <p class="name">{_esc(d.get("name") or "Deck")}</p>
+    <p class="cmd">{_esc(cmds)}</p>
+    {oracle_block}
+  </div>
+</div>
+"""
+
+
+def _select_deck(idx: int) -> None:
+    """on_click callback — runs before widgets instantiate (safe for workspace_seg)."""
+    st.session_state.selected_deck_idx = int(idx)
+    st.session_state.workspace_seg = "Deck detail"
+    st.session_state.workspace = "Deck detail"
+    st.session_state.detail_deck_pills = int(idx)
+
+
+def _on_workspace_change() -> None:
+    # Keep legacy alias in sync for any readers.
+    st.session_state.workspace = st.session_state.get("workspace_seg", "Compare")
+
+
 def _vs_badges_html(d: dict, *, limit: int | None = 4) -> str:
     bits = []
     for c in CAT_ORDER:
@@ -1168,7 +1340,8 @@ def _init_state() -> None:
     ss.setdefault("analyses", None)
     ss.setdefault("selected_deck_idx", 0)
     ss.setdefault("selected_category", CAT_ORDER[0])
-    ss.setdefault("workspace", "Compare")
+    ss.setdefault("workspace_seg", "Compare")
+    ss.setdefault("workspace", ss.get("workspace_seg", "Compare"))
     ss.setdefault("mongo_ok", False)
     ss.setdefault("mongo_msg", "")
     for c in CAT_ORDER:
@@ -1402,20 +1575,24 @@ def _render_builder() -> list[dict] | None:
                 key="n_decks",
             )
         deck_inputs = _collect_deck_inputs(n)
-        b1, b2 = st.columns([3, 1], vertical_alignment="center")
-        with b1:
-            rate = st.button(
-                "Rate pod",
-                type="primary",
-                icon=":material/swords:",
+        st.html('<div class="rate-bar"></div>')
+        rate = st.button(
+            "Rate pod",
+            type="primary",
+            icon=":material/swords:",
+            width="stretch",
+            key="rate_pod",
+        )
+        if st.session_state.analyses is not None:
+            if st.button(
+                "Collapse builder",
+                icon=":material/unfold_less:",
+                key="collapse_builder",
                 width="stretch",
-                key="rate_pod",
-            )
-        with b2:
-            if st.session_state.analyses is not None:
-                if st.button("Collapse", key="collapse_builder", width="stretch"):
-                    st.session_state.builder_open = False
-                    st.rerun()
+                type="tertiary",
+            ):
+                st.session_state.builder_open = False
+                st.rerun()
         if rate:
             return deck_inputs
     return None
@@ -1467,30 +1644,17 @@ def _analyze_pod(deck_inputs: list[dict]) -> None:
     st.session_state.analyses = analyses
     st.session_state.builder_open = False
     st.session_state.selected_deck_idx = 0
+    st.session_state.workspace_seg = "Compare"
     st.session_state.workspace = "Compare"
     st.rerun()
 
 
-def _render_leaderboard(pod: list[dict], colors: list[str], *, compact: bool) -> None:
-    head_l, head_r = st.columns([3.2, 1.4], vertical_alignment="center")
-    with head_l:
-        st.markdown("##### :material/emoji_events: Pod ranking")
-    with head_r:
-        workspace = st.segmented_control(
-            "Workspace",
-            options=["Compare", "Deck detail"],
-            default=st.session_state.workspace,
-            key="workspace_seg",
-            label_visibility="collapsed",
-        )
-        if workspace:
-            st.session_state.workspace = workspace
-
+def _render_leaderboard(pod: list[dict], colors: list[str]) -> None:
+    st.markdown("##### :material/emoji_events: Pod ranking")
     cols = st.columns(len(pod), gap="small")
     for idx, (col, d, color) in enumerate(zip(cols, pod, colors)):
-        selected = st.session_state.selected_deck_idx == idx
+        selected = int(st.session_state.selected_deck_idx) == idx
         with col:
-            # Always show badges (compact limit) — never clip with CSS overflow.
             below = f'<div class="below">{_vs_badges_html(d, limit=3)}</div>'
             st.html(
                 f"""
@@ -1502,54 +1666,103 @@ def _render_leaderboard(pod: list[dict], colors: list[str], *, compact: bool) ->
 </div>
 """
             )
-            if st.button(
+            # on_click mutates workspace_seg BEFORE widgets instantiate (fixes crash).
+            st.button(
                 "Selected" if selected else "Details",
                 key=f"select_deck_{idx}",
                 width="stretch",
                 type="primary" if selected else "secondary",
-            ):
-                st.session_state.selected_deck_idx = idx
-                st.session_state.workspace = "Deck detail"
-                st.session_state.workspace_seg = "Deck detail"
-                st.rerun()
+                on_click=_select_deck,
+                args=(idx,),
+            )
+
+    # Prominent tab bar attached to the content it controls (below banners).
+    workspace = st.segmented_control(
+        "Workspace",
+        options=["Compare", "Deck detail"],
+        key="workspace_seg",
+        label_visibility="collapsed",
+        required=True,
+        on_change=_on_workspace_change,
+    )
+    # Never allow a cleared segmented control to fall through to Deck detail.
+    st.session_state.workspace = workspace or st.session_state.get("workspace") or "Compare"
 
 
-@st.fragment
 def _render_compare_panel(pod: list[dict], colors: list[str]) -> None:
     left, right = st.columns((1.05, 1), gap="medium")
     with left:
         with st.container(border=True):
             st.markdown("**Category radar**")
-            st.caption("Adjusted scores after opponent pressure.")
-            st.echarts_chart(
-                _radar_option(pod, colors),
-                height=320,
-                alt="Radar chart of pod-relative category scores for each deck",
+            legend_bits = " · ".join(
+                f'<span style="color:{colors[i]};font-weight:700;">●</span> {_esc(d["name"])}'
+                for i, d in enumerate(pod)
             )
+            st.html(
+                f'<div class="panel-caption" style="margin:0 0 0.35rem;">{legend_bits}'
+                " · axes 0–100</div>"
+            )
+            # Slight side padding; radius is % of the shorter canvas side so the
+            # ring fills the panel height without looking shoved to one side.
+            _gutter_l, radar_col, _gutter_r = st.columns(
+                [0.06, 1, 0.06], gap="small"
+            )
+            with radar_col:
+                st.echarts_chart(
+                    _radar_option(pod, colors),
+                    height=400,
+                    width="stretch",
+                    theme=None,
+                    key="pod_radar_v4",
+                    alt="Radar chart of pod-relative category scores for each deck",
+                )
     with right:
         with st.container(border=True):
             st.markdown("**Category heatmap**")
             st.caption("Deck × category · hover a cell for full breakdown.")
             st.echarts_chart(
                 _heatmap_option(pod, colors),
-                height=320,
+                height=420,
+                width="stretch",
+                theme=None,
+                key="pod_heatmap",
                 alt="Heatmap of category scores by deck",
             )
 
 
-@st.fragment
 def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
     idx = int(st.session_state.selected_deck_idx or 0)
     idx = max(0, min(idx, len(pod) - 1))
+    st.session_state.selected_deck_idx = idx
+
+    # Obvious deck switcher at the top of detail.
+    def _deck_pill_label(i: int) -> str:
+        chip = "●"
+        return f"{chip} {pod[i]['name']}"
+
+    picked = st.pills(
+        "Deck",
+        options=list(range(len(pod))),
+        format_func=_deck_pill_label,
+        selection_mode="single",
+        default=idx,
+        key="detail_deck_pills",
+        required=True,
+        label_visibility="collapsed",
+        help="Switch which deck’s detail is shown",
+    )
+    if picked is not None and int(picked) != idx:
+        st.session_state.selected_deck_idx = int(picked)
+        idx = int(picked)
+        st.rerun()
+
     d = pod[idx]
     color = colors[idx]
-
-    st.html(_deck_banner_html(d, color=color, rank=idx + 1, detail=True, selected=True))
+    st.html(_detail_header_html(d, color=color, rank=idx + 1))
 
     meta_l, meta_r = st.columns((2.2, 1), gap="medium")
     with meta_l:
         st.markdown(
-            f"**Commanders:** {', '.join(d['commanders']) or '—'}  \n"
             f"**Color identity:** {''.join(d['color_identity']) or 'C'} · "
             f"**Cards:** {d['card_count']} · "
             f"**Resolved:** {d.get('resolved_copies', d['card_count'])} · "
@@ -1563,77 +1776,81 @@ def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
         st.html(_vs_badges_html(d, limit=None))
         for reason in d.get("reasons") or []:
             st.caption(reason)
+        cmd_notes = [
+            n for n in (d.get("notes") or []) if "commander" in n.lower()
+        ]
+        for note in cmd_notes:
+            if "could not determine" in note.lower() or "may be missing" in note.lower():
+                st.warning(note, icon=":material/warning:")
+            else:
+                st.info(note, icon=":material/info:")
+        if not (d.get("commanders") or []):
+            st.warning(
+                "No commander identified — banner art and commander text unavailable.",
+                icon=":material/warning:",
+            )
+        elif not (d.get("commander_oracle") or []):
+            st.warning(
+                "Commander name(s) found but not resolved in `cards` for oracle/art.",
+                icon=":material/warning:",
+            )
+        with st.popover("Full commander text", icon=":material/menu_book:"):
+            oracle_html = _commander_oracle_html(d)
+            if oracle_html:
+                st.html(oracle_html)
+            else:
+                st.caption("No oracle text available.")
+        raw_tbl = pd.DataFrame(
+            [
+                {
+                    "Category": CATEGORY_LABELS[k],
+                    "Raw": round(d["raw"][k], 3),
+                    "Base": round(d["category_scores_base"][k], 1),
+                    "× pod": round(d["opponent_multipliers"][k], 2),
+                    "Score": round(d["category_scores"][k], 1),
+                    "Contribs": len(
+                        (d.get("category_contributions") or {}).get(k) or []
+                    ),
+                }
+                for k in CAT_ORDER
+            ]
+        )
+        with st.popover("Score table", icon=":material/table_chart:"):
+            st.dataframe(
+                raw_tbl, hide_index=True, width="stretch", alt=f"Scores for {d['name']}"
+            )
     with meta_r:
         st.echarts_chart(
             _per_deck_bars(d, color, pod=pod),
-            height=260,
+            height=220,
             alt=f"Category scores for {d['name']}",
         )
-
-    cmd_notes = [
-        n for n in (d.get("notes") or []) if "commander" in n.lower()
-    ]
-    for note in cmd_notes:
-        if "could not determine" in note.lower() or "may be missing" in note.lower():
-            st.warning(note, icon=":material/warning:")
-        else:
-            st.info(note, icon=":material/info:")
-    if not (d.get("commanders") or []):
-        st.warning(
-            "No commander identified — banner art and commander text unavailable.",
-            icon=":material/warning:",
-        )
-    oracle_html = _commander_oracle_html(d)
-    if oracle_html:
-        st.html(oracle_html)
-    elif d.get("commanders"):
-        st.warning(
-            "Commander name(s) found but not resolved in `cards` for oracle/art.",
-            icon=":material/warning:",
-        )
-
-    raw_tbl = pd.DataFrame(
-        [
-            {
-                "Category": CATEGORY_LABELS[k],
-                "Raw": round(d["raw"][k], 3),
-                "Base": round(d["category_scores_base"][k], 1),
-                "× pod": round(d["opponent_multipliers"][k], 2),
-                "Score": round(d["category_scores"][k], 1),
-                "Contribs": len((d.get("category_contributions") or {}).get(k) or []),
-            }
-            for k in CAT_ORDER
-        ]
-    )
-    with st.popover("Score table", icon=":material/table_chart:"):
-        st.dataframe(raw_tbl, hide_index=True, width="stretch", alt=f"Scores for {d['name']}")
-
-    qty_labels = d.get("quantity_labels") or []
-    multis = [lab for lab in qty_labels if "×" in lab or " x" in lab.lower()]
-    if multis:
-        with st.popover("Card quantities", icon=":material/stacks:"):
-            st.markdown("**Duplicates / basics:** " + ", ".join(multis))
-            st.write(", ".join(qty_labels))
 
     contribs = d.get("category_contributions") or {}
     cat_options = CAT_ORDER
     default_cat = st.session_state.selected_category
     if default_cat not in cat_options:
         default_cat = cat_options[0]
-    picked = st.pills(
+
+    def _set_category() -> None:
+        st.session_state.selected_category = st.session_state.get(
+            "detail_cat_pills", default_cat
+        )
+
+    if "detail_cat_pills" not in st.session_state:
+        st.session_state.detail_cat_pills = default_cat
+    picked_cat = st.pills(
         "Category contributors",
         options=cat_options,
         format_func=lambda k: (
-            f"{CATEGORY_LABELS[k]} · "
-            f"{len(contribs.get(k) or [])}"
+            f"{CATEGORY_LABELS[k]} · {len(contribs.get(k) or [])}"
         ),
         selection_mode="single",
-        default=default_cat,
-        key=f"cat_pills_{idx}",
+        key="detail_cat_pills",
         required=True,
+        on_change=_set_category,
     )
-    cat = picked or default_cat
-    st.session_state.selected_category = cat
+    cat = picked_cat or st.session_state.get("selected_category", default_cat)
     rows = contribs.get(cat) or []
 
     with st.container(border=True):
@@ -1729,16 +1946,16 @@ def main() -> None:
     if st.session_state.selected_deck_idx >= len(pod):
         st.session_state.selected_deck_idx = 0
 
-    _render_leaderboard(
-        pod,
-        colors,
-        compact=(st.session_state.workspace == "Deck detail"),
-    )
+    _render_leaderboard(pod, colors)
 
-    if st.session_state.workspace == "Compare":
-        _render_compare_panel(pod, colors)
-    else:
+    workspace = st.session_state.get("workspace_seg") or st.session_state.get(
+        "workspace"
+    ) or "Compare"
+    st.session_state.workspace = workspace
+    if workspace == "Deck detail":
         _render_detail_panel(pod, colors)
+    else:
+        _render_compare_panel(pod, colors)
 
 
 if __name__ == "__main__":
