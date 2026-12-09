@@ -82,13 +82,13 @@ def resolve_card_names(names: list[str]) -> dict[str, dict[str, Any]]:
         "color_identity": 1,
         "mana_cost": 1,
         "oracle_text": 1,
+        "power": 1,
+        "toughness": 1,
+        "loyalty": 1,
+        "layout": 1,
         "legalities.commander": 1,
         "image_uris": 1,
-        "card_faces.image_uris": 1,
-        "card_faces.oracle_text": 1,
-        "card_faces.mana_cost": 1,
-        "card_faces.type_line": 1,
-        "card_faces.name": 1,
+        "card_faces": 1,
     }
 
     # Exact match batch (uses name index).

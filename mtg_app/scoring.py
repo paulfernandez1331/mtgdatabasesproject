@@ -42,6 +42,7 @@ class DeckAnalysis:
     avg_cmc: float | None = None
     commander_images: list[str] = field(default_factory=list)
     commander_image_meta: list[dict[str, str]] = field(default_factory=list)
+    commander_oracle: list[dict[str, Any]] = field(default_factory=list)
     name_quantities: dict[str, int] = field(default_factory=dict)
     total_cards: int = 0
     unique_resolved: int = 0
@@ -93,6 +94,57 @@ def _img(uris: dict[str, Any] | None, *keys: str) -> str | None:
         if uris.get(k):
             return str(uris[k])
     return None
+
+
+def _face_payload(face: dict[str, Any]) -> dict[str, Any]:
+    power = face.get("power")
+    toughness = face.get("toughness")
+    loyalty = face.get("loyalty")
+    pt = ""
+    if power is not None and toughness is not None and str(power) != "" and str(toughness) != "":
+        pt = f"{power}/{toughness}"
+    return {
+        "name": face.get("name") or "",
+        "mana_cost": face.get("mana_cost") or "",
+        "type_line": face.get("type_line") or "",
+        "oracle_text": face.get("oracle_text") or "",
+        "power": power,
+        "toughness": toughness,
+        "loyalty": loyalty,
+        "pt": pt,
+    }
+
+
+def commander_oracle_from_doc(doc: dict[str, Any], *, fallback_name: str = "") -> dict[str, Any]:
+    """Build display payload for one commander, including DFC faces when present."""
+    faces_raw = [
+        f for f in (doc.get("card_faces") or []) if isinstance(f, dict)
+    ]
+    # Prefer gameplay faces (skip empty art_series stubs).
+    face_payloads = [
+        _face_payload(f)
+        for f in faces_raw
+        if (f.get("oracle_text") or f.get("type_line") or f.get("mana_cost"))
+    ]
+    if not face_payloads:
+        face_payloads = [
+            _face_payload(
+                {
+                    "name": doc.get("name") or fallback_name,
+                    "mana_cost": doc.get("mana_cost") or "",
+                    "type_line": doc.get("type_line") or "",
+                    "oracle_text": doc.get("oracle_text") or "",
+                    "power": doc.get("power"),
+                    "toughness": doc.get("toughness"),
+                    "loyalty": doc.get("loyalty"),
+                }
+            )
+        ]
+    return {
+        "name": doc.get("name") or fallback_name,
+        "layout": doc.get("layout") or "",
+        "faces": face_payloads,
+    }
 
 
 def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
@@ -168,6 +220,7 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
 
     analysis.commander_images = []
     analysis.commander_image_meta = []
+    analysis.commander_oracle = []
     for cname in deck.commanders:
         doc = resolved.get(cname) or {}
         uris = doc.get("image_uris") or {}
@@ -181,6 +234,29 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                     "art": art,
                     "full": _img(uris, "normal", "large") or art,
                     "thumb": _img(uris, "small", "normal") or art,
+                }
+            )
+        if doc:
+            analysis.commander_oracle.append(
+                commander_oracle_from_doc(doc, fallback_name=cname)
+            )
+        else:
+            analysis.commander_oracle.append(
+                {
+                    "name": cname,
+                    "layout": "",
+                    "faces": [
+                        {
+                            "name": cname,
+                            "mana_cost": "",
+                            "type_line": "",
+                            "oracle_text": "Commander card not found in `cards`.",
+                            "power": None,
+                            "toughness": None,
+                            "loyalty": None,
+                            "pt": "",
+                        }
+                    ],
                 }
             )
 
@@ -476,6 +552,7 @@ def relative_pod_scores(
                 "name_quantities": analysis.name_quantities,
                 "commander_images": analysis.commander_images,
                 "commander_image_meta": analysis.commander_image_meta,
+                "commander_oracle": analysis.commander_oracle,
                 "reasons": reasons,
                 "notes": analysis.notes,
                 "weights_used": {c: wmap[c] for c in cats},

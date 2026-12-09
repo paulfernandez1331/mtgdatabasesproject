@@ -272,6 +272,82 @@ def _inject_css() -> None:
 }
 .vs-badge.up { background: #dcfce7; border-color: #86efac; color: #166534; }
 .vs-badge.down { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
+.cmd-oracle-wrap {
+  margin: 0.75rem 0 1rem;
+}
+.cmd-oracle-wrap .cmd-oracle-label {
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: #78716c;
+  margin: 0 0 0.45rem;
+}
+.cmd-oracle-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0.75rem;
+}
+.cmd-oracle-card {
+  border: 1px solid #cbbfaa;
+  border-radius: 14px;
+  background: linear-gradient(165deg, rgba(255,253,248,0.96), rgba(239,231,218,0.92));
+  box-shadow: 0 8px 20px rgba(28, 25, 23, 0.08);
+  overflow: hidden;
+}
+.cmd-oracle-card .cmd-face {
+  padding: 0.85rem 0.95rem 0.95rem;
+  border-top: 1px solid #e7dece;
+}
+.cmd-oracle-card .cmd-face:first-child { border-top: none; }
+.cmd-face-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: baseline;
+}
+.cmd-face-name {
+  font-family: Fraunces, serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #1c1917;
+  line-height: 1.2;
+}
+.cmd-face-cost {
+  font-family: "Source Sans 3", sans-serif;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0f766e;
+  white-space: nowrap;
+}
+.cmd-face-type {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #44403c;
+  margin: 0.3rem 0 0.45rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid #e7dece;
+}
+.cmd-face-text {
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: #292524;
+  white-space: pre-wrap;
+}
+.cmd-face-pt {
+  margin-top: 0.55rem;
+  text-align: right;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: #1c1917;
+}
+.cmd-face-loyalty {
+  margin-top: 0.55rem;
+  text-align: right;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: #0f766e;
+}
 </style>
 """
     )
@@ -354,6 +430,47 @@ def _combo_piece_html(piece: dict) -> str:
         f"{_card_tip_markup(piece)}"
         f"</div>"
     )
+
+
+def _commander_oracle_html(d: dict) -> str:
+    commanders = d.get("commander_oracle") or []
+    if not commanders:
+        return ""
+    bits = [
+        '<div class="cmd-oracle-wrap">',
+        '<div class="cmd-oracle-label">Commander text</div>',
+        '<div class="cmd-oracle-grid">',
+    ]
+    for cmd in commanders:
+        bits.append('<div class="cmd-oracle-card">')
+        faces = cmd.get("faces") or []
+        for face in faces:
+            name = _esc(face.get("name") or cmd.get("name") or "Commander")
+            cost = _esc(face.get("mana_cost") or "")
+            type_line = _esc(face.get("type_line") or "—")
+            text = _esc(face.get("oracle_text") or "No oracle text.")
+            pt = _esc(face.get("pt") or "")
+            loyalty = face.get("loyalty")
+            cost_html = f'<span class="cmd-face-cost">{cost}</span>' if cost else ""
+            pt_html = f'<div class="cmd-face-pt">{pt}</div>' if pt else ""
+            loyalty_html = (
+                f'<div class="cmd-face-loyalty">Loyalty { _esc(loyalty) }</div>'
+                if loyalty not in (None, "")
+                else ""
+            )
+            bits.append(
+                f'<div class="cmd-face">'
+                f'<div class="cmd-face-header">'
+                f'<span class="cmd-face-name">{name}</span>{cost_html}'
+                f"</div>"
+                f'<div class="cmd-face-type">{type_line}</div>'
+                f'<div class="cmd-face-text">{text}</div>'
+                f"{pt_html}{loyalty_html}"
+                f"</div>"
+            )
+        bits.append("</div>")
+    bits.append("</div></div>")
+    return "".join(bits)
 
 
 def _inject_card_hover_js() -> None:
@@ -986,6 +1103,9 @@ def main() -> None:
                     else ""
                 )
             )
+            oracle_html = _commander_oracle_html(d)
+            if oracle_html:
+                st.html(oracle_html)
             st.html(_vs_badges_html(d))
             for reason in d["reasons"]:
                 st.write(f"- {reason}")
