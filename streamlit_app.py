@@ -1064,16 +1064,21 @@ def _radar_option(pod: list[dict], colors: list[str]) -> dict:
 
 def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
     decks = [d["name"] for d in pod]
-    # x, y, score, deck, category, adjusted, base, mult, why, signal, rank, top, color
-    data = []
+    # Plain arrays keep visualMap reliable; tip fields ride along as extra dims.
+    # value layout: x, y, score(number), deck, category, adjusted, base, mult,
+    # why, signal, rank, top, color
+    data: list[list] = []
+    scores: list[float] = []
     for yi, cat in enumerate(CAT_ORDER):
         for xi, _d in enumerate(pod):
             f = _tip_cell_fields(pod, colors, xi, cat)
+            score = float(f["score"])
+            scores.append(score)
             data.append(
                 [
-                    xi,
-                    yi,
-                    f["score"],
+                    int(xi),
+                    int(yi),
+                    score,
                     f["deck"],
                     f["category"],
                     f["adjusted"],
@@ -1098,23 +1103,28 @@ def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
         top_i=11,
         color_i=12,
     )
+    # Scale must cover observed adjusted scores (can exceed 100 under pressure).
+    data_max = max(scores) if scores else 100.0
+    vmax = max(120.0, float(int(data_max + 9.999) // 10 * 10))
     return {
         "backgroundColor": "transparent",
+        # No palette `color` — it fights visualMap on heatmaps.
         "tooltip": {
             **_tooltip_chrome(),
             "trigger": "item",
             "formatter": tip,
         },
-        "grid": {"left": 148, "right": 20, "top": 8, "bottom": 36},
+        "grid": {"left": 148, "right": 16, "top": 10, "bottom": 78},
         "xAxis": {
             "type": "category",
             "data": decks,
-            "splitArea": {"show": True},
+            "splitArea": {"show": False},
             "axisLabel": {
                 **_chart_text_style(),
                 "interval": 0,
                 "rotate": 18 if len(decks) > 3 else 0,
                 "fontSize": 11,
+                "margin": 10,
             },
             "axisTick": {"show": False},
             "axisLine": {"lineStyle": {"color": "#334155"}},
@@ -1133,19 +1143,41 @@ def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
             },
             "axisTick": {"show": False},
             "axisLine": {"show": False},
-            "splitArea": {"show": True},
+            "splitArea": {"show": False},
         },
         "visualMap": {
+            "type": "continuous",
             "min": 0,
-            "max": 125,
+            "max": vmax,
+            # Bind explicitly to the numeric score (index 2), not tip strings.
+            "dimension": 2,
             "calculable": False,
             "orient": "horizontal",
             "left": "center",
-            "bottom": 0,
-            "textStyle": _chart_text_style(),
-            "inRange": {
-                "color": ["#0F172A", "#134E4A", "#14B8A6", "#5EEAD4", "#FDE68A"]
+            "bottom": 4,
+            # Horizontal bar: itemWidth = thickness, itemHeight = length.
+            "itemWidth": 28,
+            "itemHeight": 420,
+            "text": [f"{vmax:.0f}", "0"],
+            "textGap": 14,
+            "textStyle": {
+                "color": "#F8FAFC",
+                "fontSize": 13,
+                "fontWeight": 800,
             },
+            "inRange": {
+                # Dark indigo → teal → bright gold (readable zeros, vivid highs).
+                "color": [
+                    "#3730A3",
+                    "#4F46E5",
+                    "#0F766E",
+                    "#14B8A6",
+                    "#2DD4BF",
+                    "#FBBF24",
+                    "#FEF08A",
+                ]
+            },
+            "outOfRange": {"color": "#1E293B"},
         },
         "series": [
             {
@@ -1153,10 +1185,13 @@ def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
                 "data": data,
                 "label": {
                     "show": True,
+                    # White + dark outline stays readable on navy and gold cells.
                     "color": "#F8FAFC",
-                    "fontWeight": 700,
+                    "fontWeight": 800,
                     "fontSize": 12,
                     "formatter": "{@[2]}",
+                    "textBorderColor": "rgba(11,15,20,0.9)",
+                    "textBorderWidth": 3,
                 },
                 "itemStyle": {
                     "borderColor": "#0B0F14",
@@ -1165,14 +1200,15 @@ def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
                 },
                 "emphasis": {
                     "itemStyle": {
-                        "shadowBlur": 12,
-                        "shadowColor": "rgba(45,212,191,0.45)",
+                        "shadowBlur": 14,
+                        "shadowColor": "rgba(45,212,191,0.55)",
+                        "borderColor": "#5EEAD4",
+                        "borderWidth": 2,
                     }
                 },
                 "tooltip": {"formatter": tip},
             }
         ],
-        "color": colors,
     }
 
 
@@ -1820,10 +1856,10 @@ def _render_compare_panel(pod: list[dict], colors: list[str]) -> None:
             st.caption("Deck × category · hover a cell for full breakdown.")
             st.echarts_chart(
                 _heatmap_option(pod, colors),
-                height=420,
+                height=440,
                 width="stretch",
                 theme=None,
-                key="pod_heatmap",
+                key="pod_heatmap_v3",
                 alt="Heatmap of category scores by deck",
             )
 
