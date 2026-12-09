@@ -1,62 +1,62 @@
 [theme]
-base = "light"
-primaryColor = "#0f766e"
-backgroundColor = "#f4f0e8"
-secondaryBackgroundColor = "#ebe3d4"
-textColor = "#1c1917"
-linkColor = "#0f766e"
-borderColor = "#cbbfaa"
-font = "\"Source Sans 3\", sans-serif"
-headingFont = "\"Fraunces\", serif"
-codeFont = "\"IBM Plex Mono\", monospace"
-baseRadius = "0.65rem"
-baseFontSize = 18
-showWidgetBorder = true
-showSidebarBorder = true
-headingFontSizes = ["2.75rem", "1.85rem", "1.35rem", "1.15rem"]
-headingFontWeights = [700, 650, 600, 600]
-metricValueFontSize = "2.75rem"
+base = "dark"
+font = "'Sora':https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&display=swap"
+headingFont = "'Fraunces':https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;700&display=swap"
+codeFont = "'IBM Plex Mono':https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&display=swap"
+baseFontSize = 15
+baseFontWeight = 400
+headingFontSizes = ["1.85rem", "1.35rem", "1.1rem", "1rem", "0.95rem", "0.85rem"]
+headingFontWeights = [700, 650, 600, 600, 550, 550]
+metricValueFontSize = "2rem"
 metricValueFontWeight = 700
+baseRadius = "0.85rem"
+buttonRadius = "0.7rem"
+showWidgetBorder = true
+showSidebarBorder = false
+linkUnderline = false
+paddingTop = "0.75rem"
+paddingBottom = "2rem"
+primaryColor = "#2DD4BF"
+backgroundColor = "#0B0F14"
+secondaryBackgroundColor = "#151B24"
+textColor = "#E8EEF6"
+linkColor = "#5EEAD4"
+borderColor = "#243041"
+codeBackgroundColor = "#111822"
+codeTextColor = "#CBD5E1"
+blueColor = "#38BDF8"
+greenColor = "#34D399"
+yellowColor = "#FBBF24"
+orangeColor = "#FB923C"
+redColor = "#F87171"
+violetColor = "#A78BFA"
+grayColor = "#94A3B8"
 chartCategoricalColors = [
-  "#0f766e",
-  "#b45309",
-  "#1d4ed8",
-  "#9f1239",
-  "#4d7c0f",
-  "#7c2d12",
+    "#2DD4BF",
+    "#F59E0B",
+    "#38BDF8",
+    "#F472B6",
+    "#A3E635",
+    "#FB7185",
 ]
-
-[[theme.fontFaces]]
-family = "Fraunces"
-url = "https://fonts.gstatic.com/s/fraunces/v34/6NUh8FyLNQOQZAnv9bYEvDiIdE9Ea92uemAk_WBq8U_9Iw.woff2"
-weight = 700
-style = "normal"
-
-[[theme.fontFaces]]
-family = "Source Sans 3"
-url = "https://fonts.gstatic.com/s/sourcesans3/v18/nwpBtKy2OAdR1K-IwhWudF-R9QMylBJAV3Bo8Kw461EN.woff2"
-weight = 400
-style = "normal"
-
-[[theme.fontFaces]]
-family = "Source Sans 3"
-url = "https://fonts.gstatic.com/s/sourcesans3/v18/nwpBtKy2OAdR1K-IwhWudF-R9QMylBJAV3Bo8Ay461EN.woff2"
-weight = 600
-style = "normal"
-
-[[theme.fontFaces]]
-family = "IBM Plex Mono"
-url = "https://fonts.gstatic.com/s/ibmplexmono/v19/-F6qfjptAgt5VM-kVkqDyUMc0uqOmn3-vQ.woff2"
-weight = 400
-style = "normal"
-
-[theme.sidebar]
-backgroundColor = "#e7dece"
-secondaryBackgroundColor = "#ddd2bf"
-borderColor = "#c4b59c"
+chartSequentialColors = [
+    "#0B0F14",
+    "#0F2A2A",
+    "#134E4A",
+    "#0F766E",
+    "#14B8A6",
+    "#2DD4BF",
+    "#5EEAD4",
+    "#99F6E4",
+    "#CCFBF1",
+    "#F0FDFA",
+]
+dataframeBorderColor = "#243041"
+dataframeHeaderBackgroundColor = "#1A222E"
+dataframeHeaderTextColor = "#94A3B8"
 
 [server]
 headless = true
 
-[browser]
-gatherUsageStats = false
+[client]
+toolbarMode = "minimal"
