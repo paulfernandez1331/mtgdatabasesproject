@@ -165,13 +165,20 @@ div[data-testid="stToolbar"] { display: none; }
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent), 0 18px 40px rgba(0,0,0,0.5);
 }
 .deck-banner.detail { aspect-ratio: 21 / 9; margin-bottom: 0.75rem; }
-.deck-banner.compact { aspect-ratio: 16 / 9; }
-.deck-banner.compact .deck-banner-text .score { font-size: 2.15rem; }
-.deck-banner.compact .deck-banner-text .name { font-size: 0.92rem; }
-.deck-banner.compact .deck-banner-text { padding: 0.55rem 0.75rem 0.65rem; }
+.deck-banner.compact { aspect-ratio: 2.7 / 1; }
+.deck-banner.compact .deck-banner-text .rank { font-size: 0.65rem; margin: 0; }
+.deck-banner.compact .deck-banner-text .score { font-size: 1.65rem; margin: 0 0 0.1rem; }
+.deck-banner.compact .deck-banner-text .name { font-size: 0.82rem; }
+.deck-banner.compact .deck-banner-text .cmd { display: none; }
+.deck-banner.compact .deck-banner-text { padding: 0.35rem 0.6rem 0.4rem; }
 .vs-row {
-  display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center;
-  max-height: 2.6rem; overflow: hidden;
+  display: flex; flex-wrap: wrap; gap: 0.28rem; align-items: center;
+  min-height: 1.7rem;
+  padding-bottom: 0.15rem;
+}
+.score-card .below {
+  padding: 0.45rem 0.05rem 0.35rem;
+  overflow: visible;
 }
 .deck-banner-bg {
   position: absolute; inset: -12%;
@@ -604,55 +611,298 @@ def _chart_text_style() -> dict:
     return {"color": "#CBD5E1", "fontSize": 12, "fontWeight": 600}
 
 
+PRESSURE_WHY = {
+    "board_wipes": "Boosted by opponents’ go-wide presence",
+    "removal": "Boosted by opponents’ go-wide / combo",
+    "interaction": "Boosted by opponents’ combo density",
+    "protection": "Boosted by opponents’ combo density",
+    "silence_flash": "Boosted by opponents’ combo density",
+    "recursion": "Boosted by opponents’ wipes / removal",
+    "stax": "Boosted by opponents’ ramp",
+}
+
+
+def _tooltip_chrome() -> dict:
+    """Shared dark-card tooltip chrome (string templates only — no JS formatters)."""
+    return {
+        "backgroundColor": "rgba(26, 34, 46, 0.97)",
+        "borderColor": "#3B4A60",
+        "borderWidth": 1,
+        "padding": [12, 14],
+        "textStyle": {
+            "color": "#E8EEF6",
+            "fontSize": 13,
+            "fontFamily": "Sora, 'Segoe UI', sans-serif",
+        },
+        "extraCssText": (
+            "box-shadow:0 18px 40px rgba(0,0,0,0.5);"
+            "border-radius:12px;"
+            "backdrop-filter:blur(10px);"
+            "max-width:360px;"
+            "white-space:normal;"
+            "line-height:1.45;"
+        ),
+        "confine": False,
+        "appendToBody": True,
+        "renderMode": "html",
+        "className": "mtg-echarts-tip",
+    }
+
+
+def _pressure_reason(cat: str, mult: float) -> str:
+    if abs(mult - 1.0) < 0.03:
+        return "No opponent-pressure shift"
+    why = PRESSURE_WHY.get(cat)
+    if mult > 1.0 and why:
+        return why
+    if mult < 1.0:
+        return "Softened vs this pod’s pressure profile"
+    return "Adjusted for opponent pressure"
+
+
+def _raw_signal_line(d: dict, cat: str) -> str:
+    raw = float(d.get("raw", {}).get(cat, 0.0) or 0.0)
+    if cat == "combo":
+        n = len(d.get("combo_details") or d.get("combos") or [])
+        return f"{n} combo{'s' if n != 1 else ''} · weight sum {raw:.2f}"
+    n = len((d.get("category_contributions") or {}).get(cat) or [])
+    count = n if n else int(round(raw))
+    return f"{count} card{'s' if count != 1 else ''} matched"
+
+
+def _top_contributor_names(d: dict, cat: str, limit: int = 3) -> str:
+    if cat == "combo":
+        combos = d.get("combo_details") or []
+        names = [str(c.get("produces") or "Combo") for c in combos[:limit]]
+        return " · ".join(names) if names else "—"
+    rows = (d.get("category_contributions") or {}).get(cat) or []
+    names = [str(r.get("name") or "?") for r in rows[:limit]]
+    return " · ".join(names) if names else "—"
+
+
+def _category_rank(pod: list[dict], deck_idx: int, cat: str) -> int:
+    ordered = sorted(
+        range(len(pod)),
+        key=lambda i: float(pod[i]["category_scores"].get(cat, 0.0)),
+        reverse=True,
+    )
+    for rank, i in enumerate(ordered, start=1):
+        if i == deck_idx:
+            return rank
+    return len(pod)
+
+
+def _tip_cell_fields(pod: list[dict], colors: list[str], deck_idx: int, cat: str) -> dict:
+    d = pod[deck_idx]
+    color = colors[deck_idx % len(colors)]
+    adj = float(d["category_scores"].get(cat, 0.0))
+    base = float(d["category_scores_base"].get(cat, 0.0))
+    mult = float(d["opponent_multipliers"].get(cat, 1.0))
+    rank = _category_rank(pod, deck_idx, cat)
+    n = len(pod)
+    return {
+        "deck": d["name"],
+        "category": CATEGORY_LABELS[cat],
+        "adjusted": f"{adj:.1f}",
+        "base": f"{base:.1f}",
+        "mult": f"×{mult:.2f}",
+        "why": _pressure_reason(cat, mult),
+        "signal": _raw_signal_line(d, cat),
+        "rank": f"#{rank} of {n}",
+        "top": _top_contributor_names(d, cat),
+        "color": color,
+        "score": round(adj, 1),
+    }
+
+
+def _rich_tip_formatter(
+    *,
+    deck_i: int,
+    cat_i: int,
+    adj_i: int,
+    base_i: int,
+    mult_i: int,
+    why_i: int,
+    signal_i: int,
+    rank_i: int,
+    top_i: int,
+    color_i: int,
+) -> str:
+    """HTML tooltip template; values come from dataset dimensions via {@[i]}."""
+    return (
+        "<div style='min-width:248px;'>"
+        "<div style='display:flex;align-items:center;gap:8px;margin:0 0 8px 0;'>"
+        f"<span style='width:11px;height:11px;border-radius:999px;background:{{@[{color_i}]}};"
+        "box-shadow:0 0 0 2px rgba(255,255,255,0.14);flex-shrink:0;display:inline-block;'></span>"
+        f"<span style='font-weight:700;font-size:14px;color:#F8FAFC;'>{{@[{deck_i}]}}</span>"
+        "</div>"
+        f"<div style='color:#94A3B8;font-size:11px;letter-spacing:0.07em;"
+        f"text-transform:uppercase;font-weight:700;'>{{@[{cat_i}]}}</div>"
+        f"<div style='font-size:22px;font-weight:700;color:#F8FAFC;margin:2px 0 8px;'>"
+        f"{{@[{adj_i}]}}</div>"
+        "<div style='font-size:12.5px;color:#CBD5E1;'>"
+        f"Base <b style='color:#E8EEF6;'>{{@[{base_i}]}}</b>"
+        f" · Pressure <b style='color:#5EEAD4;'>{{@[{mult_i}]}}</b><br/>"
+        f"<span style='color:#94A3B8;'>{{@[{why_i}]}}</span><br/>"
+        f"{{@[{signal_i}]}}<br/>"
+        f"Rank <b style='color:#E8EEF6;'>{{@[{rank_i}]}}</b> in this category<br/>"
+        f"<span style='color:#94A3B8;'>Top</span> {{@[{top_i}]}}"
+        "</div></div>"
+    )
+
+
+def _radar_point_tip_html(f: dict) -> str:
+    """Pre-baked HTML tip (Streamlit forbids JS formatters; constants work)."""
+    return (
+        "<div style='min-width:220px;'>"
+        "<div style='display:flex;align-items:center;gap:8px;margin:0 0 8px 0;'>"
+        f"<span style='width:11px;height:11px;border-radius:999px;background:{f['color']};"
+        "box-shadow:0 0 0 2px rgba(255,255,255,0.14);flex-shrink:0;"
+        "display:inline-block;'></span>"
+        f"<span style='font-weight:700;font-size:14px;color:#F8FAFC;'>{_esc(f['deck'])}</span>"
+        "</div>"
+        f"<div style='color:#94A3B8;font-size:11px;letter-spacing:0.07em;"
+        f"text-transform:uppercase;font-weight:700;'>{_esc(f['category'])}</div>"
+        f"<div style='font-size:22px;font-weight:700;color:#F8FAFC;margin:2px 0 6px;'>"
+        f"{_esc(f['adjusted'])}</div>"
+        "<div style='font-size:12.5px;color:#CBD5E1;'>"
+        f"Rank <b style='color:#E8EEF6;'>{_esc(f['rank'])}</b> in this category"
+        "</div></div>"
+    )
+
+
 def _radar_option(pod: list[dict], colors: list[str]) -> dict:
-    indicators = [{"name": CATEGORY_LABELS[c], "max": 100} for c in CAT_ORDER]
-    series_data = []
-    for i, d in enumerate(pod):
-        series_data.append(
+    """Polar spider: line+area for shape, scatter points with pre-baked tips."""
+    n_cat = len(CAT_ORDER)
+    angle_labels = CAT_LABELS_ORDERED + (
+        [CAT_LABELS_ORDERED[0]] if CAT_LABELS_ORDERED else []
+    )
+    series: list[dict] = []
+    for di, d in enumerate(pod):
+        color = colors[di % len(colors)]
+        scores = [
+            round(float(d["category_scores"].get(cat, 0.0)), 1) for cat in CAT_ORDER
+        ]
+        if scores:
+            scores = scores + [scores[0]]
+        series.append(
             {
+                "type": "line",
                 "name": d["name"],
-                "value": [round(d["category_scores"][c], 1) for c in CAT_ORDER],
-                "areaStyle": {"opacity": 0.14},
-                "lineStyle": {"width": 3},
-                "itemStyle": {"color": colors[i % len(colors)]},
+                "coordinateSystem": "polar",
+                "data": scores,
+                "areaStyle": {"opacity": 0.12, "color": color},
+                "lineStyle": {"width": 3, "color": color},
+                "itemStyle": {"color": color},
+                "symbolSize": 0,
+                "smooth": False,
+                "clip": False,
+                "tooltip": {"show": False},
+                "z": 1,
             }
         )
+        for ai, cat in enumerate(CAT_ORDER):
+            f = _tip_cell_fields(pod, colors, di, cat)
+            padded: list[float | None] = [None] * (n_cat + 1)
+            padded[ai] = f["score"]
+            series.append(
+                {
+                    "type": "scatter",
+                    "name": d["name"],
+                    "coordinateSystem": "polar",
+                    "data": padded,
+                    "symbolSize": 10,
+                    "itemStyle": {"color": color},
+                    "tooltip": {"formatter": _radar_point_tip_html(f)},
+                    "z": 5,
+                    "legendHoverLink": False,
+                }
+            )
+
     return {
         "backgroundColor": "transparent",
         "color": colors,
-        "tooltip": {"trigger": "item"},
+        "tooltip": {**_tooltip_chrome(), "trigger": "item"},
         "legend": {
             "bottom": 0,
+            "data": [d["name"] for d in pod],
             "textStyle": {**_chart_text_style(), "fontSize": 13},
         },
-        "radar": {
-            "indicator": indicators,
-            "radius": "58%",
-            "center": ["50%", "46%"],
-            "axisName": {**_chart_text_style(), "fontWeight": 700},
-            "splitArea": {
-                "areaStyle": {"color": ["rgba(21,27,36,0.35)", "rgba(36,48,65,0.35)"]}
+        "angleAxis": {
+            "type": "category",
+            "data": angle_labels,
+            "startAngle": 90,
+            "clockwise": True,
+            "axisLabel": {
+                **_chart_text_style(),
+                "fontWeight": 700,
+                "fontSize": 11,
+                "interval": 0,
             },
             "axisLine": {"lineStyle": {"color": "#334155"}},
-            "splitLine": {"lineStyle": {"color": "#334155"}},
+            "splitLine": {"show": True, "lineStyle": {"color": "#243041"}},
         },
-        "series": [{"type": "radar", "data": series_data, "symbolSize": 6}],
+        "radiusAxis": {
+            "type": "value",
+            "min": 0,
+            "max": 125,
+            "axisLabel": {"show": False},
+            "axisLine": {"show": False},
+            "splitLine": {"lineStyle": {"color": "#243041"}},
+            "splitArea": {
+                "show": True,
+                "areaStyle": {"color": ["rgba(21,27,36,0.25)", "rgba(36,48,65,0.22)"]},
+            },
+        },
+        "polar": {"radius": ["16%", "68%"], "center": ["50%", "46%"]},
+        "series": series,
     }
 
 
 def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
     decks = [d["name"] for d in pod]
+    # x, y, score, deck, category, adjusted, base, mult, why, signal, rank, top, color
     data = []
-    for yi, c in enumerate(CAT_ORDER):
-        for xi, d in enumerate(pod):
-            data.append([xi, yi, round(d["category_scores"][c], 1)])
+    for yi, cat in enumerate(CAT_ORDER):
+        for xi, _d in enumerate(pod):
+            f = _tip_cell_fields(pod, colors, xi, cat)
+            data.append(
+                [
+                    xi,
+                    yi,
+                    f["score"],
+                    f["deck"],
+                    f["category"],
+                    f["adjusted"],
+                    f["base"],
+                    f["mult"],
+                    f["why"],
+                    f["signal"],
+                    f["rank"],
+                    f["top"],
+                    f["color"],
+                ]
+            )
+    tip = _rich_tip_formatter(
+        deck_i=3,
+        cat_i=4,
+        adj_i=5,
+        base_i=6,
+        mult_i=7,
+        why_i=8,
+        signal_i=9,
+        rank_i=10,
+        top_i=11,
+        color_i=12,
+    )
     return {
         "backgroundColor": "transparent",
         "tooltip": {
-            "position": "top",
-            "formatter": lambda params=None: None,
+            **_tooltip_chrome(),
+            "trigger": "item",
+            "formatter": tip,
         },
-        "grid": {"left": 128, "right": 28, "top": 16, "bottom": 48},
+        "grid": {"left": 148, "right": 20, "top": 8, "bottom": 36},
         "xAxis": {
             "type": "category",
             "data": decks,
@@ -661,6 +911,7 @@ def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
                 **_chart_text_style(),
                 "interval": 0,
                 "rotate": 18 if len(decks) > 3 else 0,
+                "fontSize": 11,
             },
             "axisTick": {"show": False},
             "axisLine": {"lineStyle": {"color": "#334155"}},
@@ -669,7 +920,14 @@ def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
             "type": "category",
             "data": CAT_LABELS_ORDERED,
             "inverse": True,
-            "axisLabel": {**_chart_text_style(), "fontWeight": 700},
+            "axisLabel": {
+                **_chart_text_style(),
+                "fontWeight": 700,
+                "fontSize": 11,
+                "width": 120,
+                "overflow": "truncate",
+                "ellipsis": "…",
+            },
             "axisTick": {"show": False},
             "axisLine": {"show": False},
             "splitArea": {"show": True},
@@ -695,7 +953,6 @@ def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
                     "color": "#F8FAFC",
                     "fontWeight": 700,
                     "fontSize": 12,
-                    # Heatmap data is [x, y, value] — show value only.
                     "formatter": "{@[2]}",
                 },
                 "itemStyle": {
@@ -709,22 +966,79 @@ def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
                         "shadowColor": "rgba(45,212,191,0.45)",
                     }
                 },
+                "tooltip": {"formatter": tip},
             }
         ],
-        # Keep colors list available for legend consistency elsewhere
         "color": colors,
     }
 
 
-def _per_deck_bars(d: dict, color: str) -> dict:
-    rows = [["category", "score"]]
-    for c in CAT_ORDER:
-        rows.append([CATEGORY_LABELS[c], round(d["category_scores"][c], 1)])
+def _per_deck_bars(d: dict, color: str, pod: list[dict] | None = None) -> dict:
+    deck_idx = 0
+    colors = [color]
+    local_pod = pod or [d]
+    if pod:
+        for i, other in enumerate(pod):
+            if other is d or other.get("name") == d.get("name"):
+                deck_idx = i
+                break
+        colors = [DECK_COLORS[i % len(DECK_COLORS)] for i in range(len(pod))]
+        colors[deck_idx] = color
+
+    cats = [CATEGORY_LABELS[c] for c in CAT_ORDER]
+    # One bar series per category with a constant pre-baked HTML tip
+    # (same approach as radar scatter tips — Streamlit forbids JS formatters).
+    series = []
+    for i, cat in enumerate(CAT_ORDER):
+        f = _tip_cell_fields(local_pod, colors, deck_idx, cat)
+        padded: list[float | None] = [None] * len(CAT_ORDER)
+        padded[i] = f["score"]
+        series.append(
+            {
+                "type": "bar",
+                "name": f["category"],
+                "data": padded,
+                "barMaxWidth": 14,
+                "barGap": "-100%",
+                "label": {
+                    "show": True,
+                    "position": "right",
+                    "formatter": f"{f['adjusted']}",
+                    "fontSize": 12,
+                    "fontWeight": 700,
+                    "color": "#E8EEF6",
+                },
+                "itemStyle": {"color": color, "borderRadius": [0, 7, 7, 0]},
+                "tooltip": {
+                    "formatter": (
+                        "<div style='min-width:248px;'>"
+                        "<div style='display:flex;align-items:center;gap:8px;margin:0 0 8px 0;'>"
+                        f"<span style='width:11px;height:11px;border-radius:999px;background:{f['color']};"
+                        "box-shadow:0 0 0 2px rgba(255,255,255,0.14);flex-shrink:0;"
+                        "display:inline-block;'></span>"
+                        f"<span style='font-weight:700;font-size:14px;color:#F8FAFC;'>{_esc(f['deck'])}</span>"
+                        "</div>"
+                        f"<div style='color:#94A3B8;font-size:11px;letter-spacing:0.07em;"
+                        f"text-transform:uppercase;font-weight:700;'>{_esc(f['category'])}</div>"
+                        f"<div style='font-size:22px;font-weight:700;color:#F8FAFC;margin:2px 0 8px;'>"
+                        f"{_esc(f['adjusted'])}</div>"
+                        "<div style='font-size:12.5px;color:#CBD5E1;'>"
+                        f"Base <b style='color:#E8EEF6;'>{_esc(f['base'])}</b>"
+                        f" · Pressure <b style='color:#5EEAD4;'>{_esc(f['mult'])}</b><br/>"
+                        f"<span style='color:#94A3B8;'>{_esc(f['why'])}</span><br/>"
+                        f"{_esc(f['signal'])}<br/>"
+                        f"Rank <b style='color:#E8EEF6;'>{_esc(f['rank'])}</b> in this category<br/>"
+                        f"<span style='color:#94A3B8;'>Top</span> {_esc(f['top'])}"
+                        "</div></div>"
+                    )
+                },
+            }
+        )
+
     return {
         "backgroundColor": "transparent",
         "color": [color],
-        "dataset": {"source": rows},
-        "tooltip": {"trigger": "item", "formatter": "{b}: {c}"},
+        "tooltip": {**_tooltip_chrome(), "trigger": "item"},
         "grid": {"left": 150, "right": 56, "top": 8, "bottom": 8},
         "xAxis": {
             "type": "value",
@@ -734,27 +1048,13 @@ def _per_deck_bars(d: dict, color: str) -> dict:
         },
         "yAxis": {
             "type": "category",
+            "data": cats,
             "inverse": True,
             "axisLabel": {**_chart_text_style(), "fontWeight": 700},
             "axisTick": {"show": False},
             "axisLine": {"show": False},
         },
-        "series": [
-            {
-                "type": "bar",
-                "encode": {"x": "score", "y": "category"},
-                "barMaxWidth": 14,
-                "label": {
-                    "show": True,
-                    "position": "right",
-                    "formatter": "{@score}",
-                    "fontSize": 12,
-                    "fontWeight": 700,
-                    "color": "#E8EEF6",
-                },
-                "itemStyle": {"color": color, "borderRadius": [0, 7, 7, 0]},
-            }
-        ],
+        "series": series,
     }
 
 
@@ -1172,18 +1472,31 @@ def _analyze_pod(deck_inputs: list[dict]) -> None:
 
 
 def _render_leaderboard(pod: list[dict], colors: list[str], *, compact: bool) -> None:
-    st.markdown("##### :material/emoji_events: Pod ranking")
-    labels = [f"#{i+1} {d['name']}" for i, d in enumerate(pod)]
+    head_l, head_r = st.columns([3.2, 1.4], vertical_alignment="center")
+    with head_l:
+        st.markdown("##### :material/emoji_events: Pod ranking")
+    with head_r:
+        workspace = st.segmented_control(
+            "Workspace",
+            options=["Compare", "Deck detail"],
+            default=st.session_state.workspace,
+            key="workspace_seg",
+            label_visibility="collapsed",
+        )
+        if workspace:
+            st.session_state.workspace = workspace
+
     cols = st.columns(len(pod), gap="small")
     for idx, (col, d, color) in enumerate(zip(cols, pod, colors)):
         selected = st.session_state.selected_deck_idx == idx
         with col:
-            below = "" if compact else f'<div class="below">{_vs_badges_html(d)}</div>'
+            # Always show badges (compact limit) — never clip with CSS overflow.
+            below = f'<div class="below">{_vs_badges_html(d, limit=3)}</div>'
             st.html(
                 f"""
 <div class="score-card">
   {_deck_banner_html(
-      d, color=color, rank=idx + 1, detail=False, selected=selected, compact=compact
+      d, color=color, rank=idx + 1, detail=False, selected=selected, compact=True
   )}
   {below}
 </div>
@@ -1197,23 +1510,8 @@ def _render_leaderboard(pod: list[dict], colors: list[str], *, compact: bool) ->
             ):
                 st.session_state.selected_deck_idx = idx
                 st.session_state.workspace = "Deck detail"
+                st.session_state.workspace_seg = "Deck detail"
                 st.rerun()
-    prev_idx = int(st.session_state.selected_deck_idx)
-    choice = st.pills(
-        "Focus deck",
-        options=list(range(len(pod))),
-        format_func=lambda i: labels[i],
-        selection_mode="single",
-        default=prev_idx,
-        key="focus_deck_pills",
-        label_visibility="collapsed",
-    )
-    if choice is not None:
-        st.session_state.selected_deck_idx = int(choice)
-        if int(choice) != prev_idx:
-            st.session_state.workspace = "Deck detail"
-            st.session_state.workspace_seg = "Deck detail"
-            st.rerun()
 
 
 @st.fragment
@@ -1225,22 +1523,16 @@ def _render_compare_panel(pod: list[dict], colors: list[str]) -> None:
             st.caption("Adjusted scores after opponent pressure.")
             st.echarts_chart(
                 _radar_option(pod, colors),
-                height=420,
+                height=320,
                 alt="Radar chart of pod-relative category scores for each deck",
             )
     with right:
         with st.container(border=True):
             st.markdown("**Category heatmap**")
-            st.caption("Deck × category with direct labels.")
-            # Tooltip formatter can't be a Python lambda for ECharts JSON — use string.
-            opt = _heatmap_option(pod, colors)
-            opt["tooltip"] = {
-                "position": "top",
-                "formatter": "{b0}<br/>{a}: {c}",
-            }
+            st.caption("Deck × category · hover a cell for full breakdown.")
             st.echarts_chart(
-                opt,
-                height=420,
+                _heatmap_option(pod, colors),
+                height=320,
                 alt="Heatmap of category scores by deck",
             )
 
@@ -1273,7 +1565,7 @@ def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
             st.caption(reason)
     with meta_r:
         st.echarts_chart(
-            _per_deck_bars(d, color),
+            _per_deck_bars(d, color, pod=pod),
             height=260,
             alt=f"Category scores for {d['name']}",
         )
@@ -1442,16 +1734,6 @@ def main() -> None:
         colors,
         compact=(st.session_state.workspace == "Deck detail"),
     )
-
-    workspace = st.segmented_control(
-        "Workspace",
-        options=["Compare", "Deck detail"],
-        default=st.session_state.workspace,
-        key="workspace_seg",
-        label_visibility="collapsed",
-    )
-    if workspace:
-        st.session_state.workspace = workspace
 
     if st.session_state.workspace == "Compare":
         _render_compare_panel(pod, colors)
