@@ -1035,7 +1035,9 @@ def _render_builder() -> list[dict] | None:
     open_builder = st.session_state.builder_open or st.session_state.analyses is None
     if not open_builder:
         analyses = st.session_state.analyses or []
-        names = ", ".join(a.name for a in analyses) if analyses else "—"
+        names = (
+            ", ".join((a.deck.name or "Deck") for a in analyses) if analyses else "—"
+        )
         c1, c2 = st.columns([4.2, 1], vertical_alignment="center")
         with c1:
             st.html(
