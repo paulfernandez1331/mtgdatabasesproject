@@ -6,8 +6,15 @@ import re
 from dataclasses import dataclass, field
 
 
+# Supports: "1 Sol Ring", "8 Forest", "8x Forest", "8 x Forest".
+# Important: the "x" multiplier form requires whitespace after x so
+# "1 Xenagos..." is NOT parsed as qty=1 + name="enagos...".
 LINE_RE = re.compile(
-    r"^\s*(?:(?P<qty>\d+)\s*[xX]?\s+)?(?P<name>.+?)\s*$"
+    r"^\s*(?:"
+    r"(?P<qty>\d+)\s*[xX]\s+(?P<name>.+?)"
+    r"|(?P<qty2>\d+)\s+(?P<name2>.+?)"
+    r"|(?P<name3>.+?)"
+    r")\s*$"
 )
 SECTION_RE = re.compile(
     r"^(commander|commanders|deck|mainboard|mainboard:|sideboard|maybeboard|"
@@ -80,8 +87,8 @@ def parse_decklist(text: str, *, deck_name: str = "Deck") -> ParsedDeck:
         m = LINE_RE.match(line)
         if not m:
             continue
-        qty = int(m.group("qty") or 1)
-        name = _clean_name(m.group("name"))
+        qty = int(m.group("qty") or m.group("qty2") or 1)
+        name = _clean_name(m.group("name") or m.group("name2") or m.group("name3") or "")
         if not name or name.lower() in {"deck", "sideboard"}:
             continue
         # Drop foil / etched markers

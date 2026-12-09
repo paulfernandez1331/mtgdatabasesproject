@@ -64,7 +64,6 @@ def _inject_css() -> None:
   border-radius: 16px;
   padding: 1rem 1.1rem 1.15rem;
   background: rgba(255,255,255,0.78);
-  min-height: 220px;
 }
 .score-card .rank {
   font-size: 0.85rem;
@@ -90,14 +89,51 @@ def _inject_css() -> None:
   font-size: 0.98rem;
   margin: 0.15rem 0 0.55rem;
 }
-.score-card img.cmd-art {
-  width: 100%;
-  height: 88px;
-  object-fit: cover;
-  border-radius: 10px;
-  margin-bottom: 0.55rem;
-  border: 1px solid #d6cbb8;
+.score-card .cmd-art-row {
+  display: flex;
+  gap: 0.45rem;
+  margin-bottom: 0.65rem;
+  align-items: flex-start;
 }
+.score-card .cmd-art-row figure {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+.score-card .cmd-art-row img.cmd-art {
+  width: 100%;
+  height: auto;
+  max-height: none;
+  object-fit: contain;
+  object-position: top center;
+  border-radius: 10px;
+  border: 1px solid #d6cbb8;
+  background: #ebe3d4;
+  display: block;
+}
+.score-card .cmd-art-row figcaption {
+  font-size: 0.72rem;
+  color: #57534e;
+  margin-top: 0.2rem;
+  text-align: center;
+}
+.contrib-row {
+  display: flex;
+  gap: 0.65rem;
+  align-items: flex-start;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid #e7dece;
+}
+.contrib-row img {
+  width: 44px;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid #d6cbb8;
+  flex-shrink: 0;
+}
+.contrib-row .meta { min-width: 0; }
+.contrib-row .meta strong { font-size: 0.95rem; }
+.contrib-row .meta .tags { color: #57534e; font-size: 0.82rem; }
 .vs-badge {
   display: inline-block;
   font-size: 0.78rem;
@@ -417,10 +453,29 @@ def main() -> None:
     rank_cols = st.columns(len(pod))
     for idx, (col, d, color) in enumerate(zip(rank_cols, pod, colors), start=1):
         with col:
-            img = (d.get("commander_images") or [None])[0]
+            metas = d.get("commander_image_meta") or []
+            if not metas and d.get("commander_images"):
+                metas = [
+                    {"name": n, "full": img}
+                    for n, img in zip(
+                        d.get("commanders") or ["Commander"],
+                        d["commander_images"],
+                    )
+                ]
+            figures = []
+            for meta in metas:
+                src = meta.get("full") or meta.get("art")
+                if not src:
+                    continue
+                cap = meta.get("name") or ""
+                figures.append(
+                    f'<figure><img class="cmd-art" src="{src}" '
+                    f'alt="Full card art for {cap}"/>'
+                    f"<figcaption>{cap}</figcaption></figure>"
+                )
             img_html = (
-                f'<img class="cmd-art" src="{img}" alt="Art for {d["name"]}"/>'
-                if img
+                f'<div class="cmd-art-row">{"".join(figures)}</div>'
+                if figures
                 else ""
             )
             cmds = ", ".join(d["commanders"]) or "—"
@@ -453,8 +508,9 @@ def main() -> None:
                 {
                     "Deck": d["name"],
                     "Score": round(d["overall"], 1),
-                    "Cards": d["card_count"],
-                    "Resolved": d["resolved_count"],
+                    "Total cards": d["card_count"],
+                    "Resolved copies": d.get("resolved_copies", d["card_count"]),
+                    "Unique cards": d.get("unique_resolved", d["resolved_count"]),
                     "Combos": len(d["combos"]),
                     "Avg CMC": None if d["avg_cmc"] is None else round(d["avg_cmc"], 2),
                 }
@@ -526,21 +582,43 @@ def main() -> None:
         ):
             top = st.container(horizontal=True, gap="large")
             with top:
-                if d.get("commander_images"):
-                    for img in d["commander_images"][:2]:
-                        st.image(img, width=280, alt=f"Commander art for {d['name']}")
+                metas = d.get("commander_image_meta") or []
+                if metas:
+                    img_cols = st.columns(len(metas))
+                    for col_img, meta in zip(img_cols, metas):
+                        with col_img:
+                            src = meta.get("full") or meta.get("art")
+                            if src:
+                                st.image(
+                                    src,
+                                    width="stretch",
+                                    alt=f"Full card image for {meta.get('name', 'commander')}",
+                                )
+                                st.caption(meta.get("name") or "")
                 with st.container():
                     st.markdown(
                         f"**Commanders:** {', '.join(d['commanders']) or '—'}  \n"
                         f"**Color identity:** {''.join(d['color_identity']) or 'C'}  \n"
-                        f"**Cards counted:** {d['card_count']} · "
-                        f"**Unique resolved:** {d['resolved_count']}"
+                        f"**Total cards:** {d['card_count']} · "
+                        f"**Resolved copies:** {d.get('resolved_copies', d['card_count'])} · "
+                        f"**Unique cards:** {d.get('unique_resolved', d['resolved_count'])}"
                         + (
                             f" · **Avg CMC:** {d['avg_cmc']:.2f}"
                             if d["avg_cmc"] is not None
                             else ""
                         )
                     )
+                    with st.expander("Card quantities", expanded=False):
+                        qty_labels = d.get("quantity_labels") or []
+                        # Highlight multiplies (basics etc.)
+                        multis = [
+                            lab
+                            for lab in qty_labels
+                            if "×" in lab or " x" in lab.lower()
+                        ]
+                        if multis:
+                            st.markdown("**Duplicates / basics:** " + ", ".join(multis))
+                        st.write(", ".join(qty_labels))
                     st.html(_vs_badges_html(d))
                     for reason in d["reasons"]:
                         st.write(f"- {reason}")
@@ -559,6 +637,9 @@ def main() -> None:
                         "Base (share of leader)": round(d["category_scores_base"][k], 1),
                         "vs pod ×": round(d["opponent_multipliers"][k], 2),
                         "Adjusted score": round(d["category_scores"][k], 1),
+                        "Cards / combos": len(
+                            (d.get("category_contributions") or {}).get(k) or []
+                        ),
                     }
                     for k in CAT_ORDER
                 ]
@@ -570,14 +651,68 @@ def main() -> None:
                 alt=f"Category breakdown for {d['name']}",
             )
 
-            if d.get("combo_details"):
-                st.markdown("**Contained combo variants** (weighted by cheapness/compactness)")
-                for combo in d["combo_details"][:8]:
-                    st.caption(
-                        f"`{combo.get('bracketTag')}` · {combo['n_cards']} cards · "
-                        f"MV {combo['total_mv']:.1f} · weight {combo['weight']:.4f} · "
-                        f"{combo['cards']} → {combo['produces']}"
-                    )
+            st.markdown("**What contributed to each category**")
+            contribs = d.get("category_contributions") or {}
+            for k in CAT_ORDER:
+                rows = contribs.get(k) or []
+                label = CATEGORY_LABELS[k]
+                with st.expander(
+                    f"{label} · {len(rows)} "
+                    f"{'combo' if k == 'combo' else 'card'}"
+                    f"{'' if len(rows) == 1 else 's'}",
+                    expanded=False,
+                ):
+                    if not rows:
+                        st.caption("No contributors in this category.")
+                        continue
+                    if k == "combo":
+                        for combo in d.get("combo_details") or []:
+                            st.markdown(
+                                f"**{combo['produces']}** · weight "
+                                f"`{combo['weight']:.4f}` · "
+                                f"{combo['n_cards']} cards · MV "
+                                f"**{combo['total_mv']:.1f}** · "
+                                f"`{combo.get('bracketTag')}` · "
+                                f"pop {combo.get('popularity', 0)}"
+                            )
+                            piece_cols = st.columns(min(5, max(1, len(combo.get("card_rows") or []))))
+                            for pc, piece in zip(
+                                piece_cols, combo.get("card_rows") or []
+                            ):
+                                with pc:
+                                    if piece.get("image"):
+                                        st.image(
+                                            piece["image"],
+                                            width="stretch",
+                                            alt=piece.get("name") or "combo piece",
+                                        )
+                                    st.caption(
+                                        f"{piece.get('name')} · CMC {piece.get('cmc')}"
+                                    )
+                            st.divider()
+                    else:
+                        html_bits = ['<div class="contrib-list">']
+                        for row in rows:
+                            tags = ", ".join(row.get("tags") or []) or "—"
+                            qty = row.get("qty") or 1
+                            qty_bit = f" ×{qty}" if qty > 1 else ""
+                            img = row.get("image") or ""
+                            img_tag = (
+                                f'<img src="{img}" alt="{row.get("name", "")}"/>'
+                                if img
+                                else ""
+                            )
+                            html_bits.append(
+                                f'<div class="contrib-row">{img_tag}'
+                                f'<div class="meta"><strong>{row.get("name")}'
+                                f"{qty_bit}</strong>"
+                                f'<div class="tags">tags: {tags} · '
+                                f'contribution: {row.get("contribution", 1):.0f} '
+                                f"(distinct card)</div></div></div>"
+                            )
+                        html_bits.append("</div>")
+                        st.html("".join(html_bits))
+
             if d["unresolved"]:
                 st.warning(
                     "Unresolved names: " + ", ".join(d["unresolved"][:30]),

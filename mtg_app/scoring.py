@@ -23,7 +23,6 @@ from .deck_parse import ParsedDeck
 
 BRACKET_SCORE = {"C": 0.35, "B": 0.5, "P": 0.65, "O": 0.75, "R": 0.9, "S": 1.0, "E": 1.15}
 
-# Opponent-pressure multiplier bounds.
 MULT_LO = 0.75
 MULT_HI = 1.25
 
@@ -36,11 +35,18 @@ class DeckAnalysis:
     oracle_ids: list[str] = field(default_factory=list)
     raw_scores: dict[str, float] = field(default_factory=dict)
     category_cards: dict[str, list[str]] = field(default_factory=dict)
+    category_contributions: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     combos: list[dict[str, Any]] = field(default_factory=list)
     combo_details: list[dict[str, Any]] = field(default_factory=list)
     color_identity: list[str] = field(default_factory=list)
     avg_cmc: float | None = None
     commander_images: list[str] = field(default_factory=list)
+    commander_image_meta: list[dict[str, str]] = field(default_factory=list)
+    name_quantities: dict[str, int] = field(default_factory=dict)
+    total_cards: int = 0
+    unique_resolved: int = 0
+    resolved_copies: int = 0
+    quantity_labels: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
 
@@ -51,14 +57,7 @@ def combo_piece_weight(
     popularity: float = 0.0,
     bracket_tag: str | None = None,
 ) -> float:
-    """Weight one contained combo by compactness + cheapness.
-
-    Primary: fewer cards and lower total mana value => much higher weight.
-    Secondary: bracketTag and popularity.
-
-      weight = (2 / n)^2.5 * exp(-0.40 * total_mv)
-               * bracket_factor * (1 + ln(1 + popularity))
-    """
+    """Weight one contained combo by compactness + cheapness."""
     n = max(int(n_cards), 1)
     mv = max(float(total_mv), 0.0)
     compact = (2.0 / n) ** 2.5
@@ -69,7 +68,6 @@ def combo_piece_weight(
 
 
 def combo_weight_sanity_examples() -> dict[str, dict[str, float]]:
-    """Reference weights for the two sanity-check combos (bracket E, pop=0)."""
     to_dc = combo_piece_weight(2, 3.0, popularity=0.0, bracket_tag="E")
     five_heavy = combo_piece_weight(5, 18.0, popularity=0.0, bracket_tag="E")
     return {
@@ -89,6 +87,14 @@ def combo_weight_sanity_examples() -> dict[str, dict[str, float]]:
     }
 
 
+def _img(uris: dict[str, Any] | None, *keys: str) -> str | None:
+    uris = uris or {}
+    for k in keys:
+        if uris.get(k):
+            return str(uris[k])
+    return None
+
+
 def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
     analysis = DeckAnalysis(deck=deck)
     analysis.notes.extend(list(deck.notes))
@@ -102,19 +108,36 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
             f"{len(analysis.unresolved)} card name(s) not found in `cards`."
         )
 
+    # Physical card counts: commanders (1 each) + mainboard quantities.
+    name_qty: dict[str, int] = {c: 1 for c in deck.commanders}
+    for cname, qty in deck.cards.items():
+        name_qty[cname] = name_qty.get(cname, 0) + int(qty)
+
+    total_cards = len(deck.commanders) + deck.total_main_cards
+    analysis.name_quantities = dict(name_qty)
+    analysis.total_cards = total_cards
+
     oracle_ids: list[str] = []
     seen: set[str] = set()
     cmcs: list[float] = []
     colors: set[str] = set()
+    oid_to_input_name: dict[str, str] = {}
+    oid_to_qty: dict[str, int] = {}
+    resolved_copies = 0
 
     def absorb(name: str, qty: int = 1) -> None:
+        nonlocal resolved_copies
         doc = resolved.get(name)
         if not doc:
             return
+        resolved_copies += max(qty, 1)
         oid = doc.get("oracle_id")
-        if oid and oid not in seen:
-            seen.add(oid)
-            oracle_ids.append(oid)
+        if oid:
+            oid_to_input_name.setdefault(oid, doc.get("name") or name)
+            oid_to_qty[oid] = oid_to_qty.get(oid, 0) + max(qty, 1)
+            if oid not in seen:
+                seen.add(oid)
+                oracle_ids.append(oid)
         if doc.get("cmc") is not None:
             for _ in range(max(qty, 1)):
                 cmcs.append(float(doc["cmc"]))
@@ -127,40 +150,94 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
         absorb(cname, qty)
 
     analysis.oracle_ids = oracle_ids
+    analysis.unique_resolved = len(oracle_ids)
+    analysis.resolved_copies = resolved_copies
     analysis.color_identity = sorted(colors)
     analysis.avg_cmc = (sum(cmcs) / len(cmcs)) if cmcs else None
+
+    # Quantity labels for UI (Forest ×8), commanders first then high qty.
+    labels: list[str] = []
+    for cname in deck.commanders:
+        q = 1
+        labels.append(cname if q == 1 else f"{cname} ×{q}")
+    for cname, qty in sorted(
+        deck.cards.items(), key=lambda kv: (-kv[1], kv[0].lower())
+    ):
+        labels.append(cname if qty == 1 else f"{cname} ×{qty}")
+    analysis.quantity_labels = labels
+
     analysis.commander_images = []
+    analysis.commander_image_meta = []
     for cname in deck.commanders:
         doc = resolved.get(cname) or {}
         uris = doc.get("image_uris") or {}
-        url = uris.get("art_crop") or uris.get("normal") or uris.get("small")
-        if url:
-            analysis.commander_images.append(url)
+        # Prefer full card image for headers (uncropped); fall back to art_crop.
+        full = _img(uris, "normal", "large", "png", "art_crop", "small")
+        if full:
+            analysis.commander_images.append(full)
+            analysis.commander_image_meta.append(
+                {
+                    "name": cname,
+                    "full": full,
+                    "art": _img(uris, "art_crop", "normal") or full,
+                    "thumb": _img(uris, "small", "normal") or full,
+                }
+            )
 
+    # tag_slug -> set(oracle_id)
     tag_map = tag_counts_for_oracle_ids(oracle_ids)
-    oid_to_name = {
-        doc["oracle_id"]: doc["name"]
-        for doc in resolved.values()
-        if doc.get("oracle_id")
-    }
+
+    # oracle -> {category -> set(slugs)}
+    oid_cat_tags: dict[str, dict[str, set[str]]] = {oid: {} for oid in oracle_ids}
+    for slug, oids in tag_map.items():
+        for cat in slug_categories(slug):
+            for oid in oids:
+                oid_cat_tags.setdefault(oid, {}).setdefault(cat, set()).add(slug)
 
     cat_oracles: dict[str, set[str]] = {
         k: set() for k in CATEGORY_DEFS if not CATEGORY_DEFS[k].get("computed")
     }
-    for slug, oids in tag_map.items():
-        for cat in slug_categories(slug):
-            cat_oracles[cat].update(oids)
+    for oid, catmap in oid_cat_tags.items():
+        for cat in catmap:
+            cat_oracles[cat].add(oid)
 
     raw: dict[str, float] = {}
     cat_cards: dict[str, list[str]] = {}
+    contributions: dict[str, list[dict[str, Any]]] = {
+        k: [] for k in CATEGORY_DEFS if not CATEGORY_DEFS[k].get("computed")
+    }
+
     for cat, oids in cat_oracles.items():
         raw[cat] = float(len(oids))
-        cat_cards[cat] = sorted(oid_to_name.get(o, o) for o in oids)
+        rows: list[dict[str, Any]] = []
+        for oid in oids:
+            name = oid_to_input_name.get(oid, oid)
+            tags = sorted(oid_cat_tags.get(oid, {}).get(cat, set()))
+            doc = next(
+                (resolved[n] for n in resolved if resolved[n].get("oracle_id") == oid),
+                {},
+            )
+            uris = (doc or {}).get("image_uris") or {}
+            # Contribution to raw category = 1 distinct card (basics not double-counted).
+            rows.append(
+                {
+                    "name": name,
+                    "qty": oid_to_qty.get(oid, 1),
+                    "oracle_id": oid,
+                    "tags": tags,
+                    "contribution": 1.0,
+                    "image": _img(uris, "small", "normal"),
+                    "image_normal": _img(uris, "normal", "large", "small"),
+                }
+            )
+        rows.sort(key=lambda r: (-r["contribution"], -r["qty"], r["name"].lower()))
+        contributions[cat] = rows
+        cat_cards[cat] = [r["name"] for r in rows]
 
     combos = find_combos_in_deck(oracle_ids, max_pieces=5, limit=60)
     analysis.combos = combos
 
-    combo_oids = []
+    combo_oids: list[str] = []
     for combo in combos:
         for c in combo.get("cards") or []:
             oid = c.get("oracleId")
@@ -173,17 +250,38 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
     combo_details: list[dict[str, Any]] = []
     for combo in combos:
         pieces = int(combo.get("pieceCount") or len(combo.get("cards") or []))
-        oids = [c.get("oracleId") for c in (combo.get("cards") or []) if c.get("oracleId")]
+        piece_rows = []
         total_mv = 0.0
         missing_cmc = 0
-        for oid in oids:
-            if oid in cmc_map:
-                total_mv += cmc_map[oid]
-            else:
+        for c in combo.get("cards") or []:
+            oid = c.get("oracleId")
+            cname = c.get("name") or "?"
+            mv = cmc_map.get(oid) if oid else None
+            if mv is None:
                 missing_cmc += 1
-        # Unknown cmc: assume 3 as mild penalty rather than treating as free.
-        total_mv += 3.0 * missing_cmc
+                mv_val = 3.0
+            else:
+                mv_val = float(mv)
+            total_mv += mv_val
+            doc = next(
+                (
+                    resolved[n]
+                    for n in resolved
+                    if oid and resolved[n].get("oracle_id") == oid
+                ),
+                {},
+            )
+            uris = (doc or {}).get("image_uris") or {}
+            piece_rows.append(
+                {
+                    "name": cname,
+                    "oracle_id": oid,
+                    "cmc": mv_val,
+                    "image": _img(uris, "small", "normal"),
+                }
+            )
 
+        total_mv += 0.0  # missing already imputed per piece
         w = combo_piece_weight(
             pieces,
             total_mv,
@@ -193,35 +291,51 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
         combo_score += w
         produces = combo.get("produces") or []
         label = produces[0] if produces else "combo"
-        card_names = ", ".join(c.get("name", "?") for c in (combo.get("cards") or [])[:5])
+        card_names = ", ".join(p["name"] for p in piece_rows)
         combo_names.append(f"{label} ({card_names})")
         combo_details.append(
             {
                 "produces": label,
+                "produces_all": produces[:8],
                 "cards": card_names,
+                "card_rows": piece_rows,
                 "n_cards": pieces,
                 "total_mv": total_mv,
                 "weight": w,
+                "contribution": w,
                 "bracketTag": combo.get("bracketTag"),
                 "popularity": combo.get("popularity"),
             }
         )
 
+    combo_details.sort(key=lambda r: -r["weight"])
     raw["combo"] = combo_score
-    cat_cards["combo"] = combo_names[:12]
+    cat_cards["combo"] = [f"{c['produces']} ({c['cards']})" for c in combo_details[:12]]
+    contributions["combo"] = [
+        {
+            "name": c["produces"],
+            "qty": c["n_cards"],
+            "tags": [f"MV {c['total_mv']:.1f}", f"bracket {c.get('bracketTag')}"],
+            "contribution": c["weight"],
+            "image": (c["card_rows"][0]["image"] if c["card_rows"] else None),
+            "combo": c,
+        }
+        for c in combo_details
+    ]
     analysis.combo_details = combo_details
 
     for key in CATEGORY_DEFS:
         raw.setdefault(key, 0.0)
         cat_cards.setdefault(key, [])
+        contributions.setdefault(key, [])
 
     analysis.raw_scores = raw
     analysis.category_cards = cat_cards
+    analysis.category_contributions = contributions
     return analysis
 
 
 def _share_of_leader(values: list[float]) -> list[float]:
-    """Leader = 1.0; others = value/leader. All-zero => all 0.0."""
     if not values:
         return []
     hi = max(values)
@@ -241,10 +355,6 @@ def _avg(xs: list[float]) -> float:
 def opponent_multipliers(
     base_scores: list[dict[str, float]],
 ) -> list[dict[str, float]]:
-    """Bounded 0.75–1.25 multipliers from the other decks' base category scores.
-
-    Uses mean of opponents' 0–100 base scores / 100 as pressure in [0, 1].
-    """
     n = len(base_scores)
     out: list[dict[str, float]] = []
     for i in range(n):
@@ -263,16 +373,12 @@ def opponent_multipliers(
         ramp = opp_avg("ramp")
 
         mult = {c: 1.0 for c in CATEGORY_ORDER}
-        # Wipes / mass removal vs go-wide pods
         mult["board_wipes"] = _clamp(1.0 + 0.25 * go_wide, MULT_LO, MULT_HI)
         mult["removal"] = _clamp(1.0 + 0.15 * go_wide + 0.10 * combo, MULT_LO, MULT_HI)
-        # Interaction / protection / silence vs combo
         mult["interaction"] = _clamp(1.0 + 0.25 * combo, MULT_LO, MULT_HI)
         mult["protection"] = _clamp(1.0 + 0.20 * combo, MULT_LO, MULT_HI)
         mult["silence_flash"] = _clamp(1.0 + 0.25 * combo, MULT_LO, MULT_HI)
-        # Recursion vs wipe/removal-heavy pods
         mult["recursion"] = _clamp(1.0 + 0.20 * wipes + 0.15 * removal, MULT_LO, MULT_HI)
-        # Stax vs ramp-heavy pods
         mult["stax"] = _clamp(1.0 + 0.25 * ramp, MULT_LO, MULT_HI)
         out.append(mult)
     return out
@@ -283,7 +389,6 @@ def relative_pod_scores(
     *,
     weights: dict[str, float] | None = None,
 ) -> list[dict[str, Any]]:
-    """Share-of-leader category scores (0–100), then opponent-pressure multipliers."""
     if not analyses:
         return []
 
@@ -294,7 +399,6 @@ def relative_pod_scores(
             if k in wmap:
                 wmap[k] = float(v)
 
-    # 1) Share of pod leader per category -> base 0–100
     base_by_deck: list[dict[str, float]] = [{} for _ in analyses]
     for cat in cats:
         vals = [a.raw_scores.get(cat, 0.0) for a in analyses]
@@ -302,7 +406,6 @@ def relative_pod_scores(
         for i, s in enumerate(shares):
             base_by_deck[i][cat] = s * 100.0
 
-    # 2) Opponent-pressure multipliers
     mults = opponent_multipliers(base_by_deck)
 
     results: list[dict[str, Any]] = []
@@ -352,15 +455,20 @@ def relative_pod_scores(
                 "opponent_multipliers": mult,
                 "raw": dict(analysis.raw_scores),
                 "category_cards": analysis.category_cards,
+                "category_contributions": analysis.category_contributions,
                 "combos": analysis.combos,
                 "combo_details": analysis.combo_details,
                 "unresolved": analysis.unresolved,
                 "color_identity": analysis.color_identity,
                 "avg_cmc": analysis.avg_cmc,
-                "card_count": analysis.deck.total_main_cards
-                + len(analysis.deck.commanders),
-                "resolved_count": len(analysis.oracle_ids),
+                "card_count": analysis.total_cards,
+                "resolved_count": analysis.unique_resolved,
+                "resolved_copies": analysis.resolved_copies,
+                "unique_resolved": analysis.unique_resolved,
+                "quantity_labels": analysis.quantity_labels,
+                "name_quantities": analysis.name_quantities,
                 "commander_images": analysis.commander_images,
+                "commander_image_meta": analysis.commander_image_meta,
                 "reasons": reasons,
                 "notes": analysis.notes,
                 "weights_used": {c: wmap[c] for c in cats},
