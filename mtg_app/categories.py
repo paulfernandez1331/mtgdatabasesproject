@@ -150,13 +150,13 @@ CATEGORY_DEFS: dict[str, dict] = {
     "silence_flash": {
         "label": "Silence / flash hate",
         "weight": 1.0,
+        # Silence / can't-cast / flash hate only — not cards that grant or
+        # gain flash, and not flash-synergy tutoring.
         "exact": {
             "silence",
             "rule-of-law",
-            "gives-flash",
-            "gains-flash",
             "hate-flash",
-            "synergy-flash",
+            "prevent-cast",
         },
         "prefixes": (),
     },
