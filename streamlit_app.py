@@ -208,7 +208,8 @@ def _inject_css() -> None:
 .card-tip {
   display: none;
   position: fixed;
-  z-index: 10000;
+  /* Above Streamlit sidebar (~999991) and header (~999990). */
+  z-index: 2000000;
   width: min(420px, calc(100vw - 24px));
   max-height: min(70vh, 560px);
   overflow: auto;
@@ -360,53 +361,125 @@ def _inject_card_hover_js() -> None:
         """
 <script>
 (function () {
-  if (window.__mtgCardHoverBound) return;
-  window.__mtgCardHoverBound = true;
+  // Keep latest placement logic even if Streamlit re-injects this script.
+  if (!window.__mtgTipHomes) window.__mtgTipHomes = new WeakMap();
+  if (!window.__mtgTipAnchors) window.__mtgTipAnchors = new WeakMap();
+
+  function contentBounds() {
+    const pad = 12;
+    let left = pad;
+    const sb = document.querySelector('[data-testid="stSidebar"]');
+    if (sb) {
+      const r = sb.getBoundingClientRect();
+      // Expanded sidebar occupies the left strip; collapsed is off-screen / zero width.
+      if (r.width >= 40 && r.right > pad) {
+        left = Math.max(left, r.right + pad);
+      }
+    }
+    const main = document.querySelector('[data-testid="stMain"]');
+    if (main) {
+      const mr = main.getBoundingClientRect();
+      if (mr.width > 80) {
+        left = Math.max(left, mr.left + pad);
+      }
+    }
+    return {
+      left: left,
+      right: window.innerWidth - pad,
+      top: pad,
+      bottom: window.innerHeight - pad,
+    };
+  }
+
+  function restoreTip(tip) {
+    tip.classList.remove("is-visible");
+    tip.style.left = "";
+    tip.style.top = "";
+    tip.style.width = "";
+    window.__mtgTipAnchors.delete(tip);
+    const home = window.__mtgTipHomes.get(tip);
+    if (home && tip.parentElement === document.body) {
+      home.appendChild(tip);
+    }
+  }
 
   function placeTip(anchor, tip) {
-    // Hide other tips so only one popup is visible.
     document.querySelectorAll(".card-tip.is-visible").forEach(function (t) {
-      if (t !== tip) t.classList.remove("is-visible");
+      if (t !== tip) restoreTip(t);
     });
+
+    if (!window.__mtgTipHomes.has(tip)) {
+      window.__mtgTipHomes.set(tip, tip.parentElement || anchor);
+    }
+    if (tip.parentElement !== document.body) {
+      document.body.appendChild(tip);
+    }
+    window.__mtgTipAnchors.set(tip, anchor);
+
+    const bounds = contentBounds();
+    const maxW = Math.max(220, Math.min(420, bounds.right - bounds.left));
+    tip.style.width = maxW + "px";
     tip.classList.add("is-visible");
-    // Measure after becoming visible; fall back to estimated size.
-    tip.style.left = "0px";
-    tip.style.top = "0px";
-    const pad = 12;
+    tip.style.left = bounds.left + "px";
+    tip.style.top = bounds.top + "px";
+
     const rect = anchor.getBoundingClientRect();
-    let tipRect = tip.getBoundingClientRect();
-    const tw = tipRect.width || 420;
+    const tipRect = tip.getBoundingClientRect();
+    const tw = tipRect.width || maxW;
     const th = tipRect.height || 280;
-    let left = rect.right + 12;
+    const gap = 12;
+
+    // Prefer right of the card; flip left only if it still clears the sidebar.
+    let left = rect.right + gap;
+    if (left + tw > bounds.right) {
+      const leftCandidate = rect.left - tw - gap;
+      if (leftCandidate >= bounds.left) {
+        left = leftCandidate;
+      } else {
+        left = Math.min(bounds.right - tw, Math.max(bounds.left, rect.right + gap));
+        left = Math.max(bounds.left, Math.min(left, bounds.right - tw));
+      }
+    }
+    left = Math.max(bounds.left, Math.min(left, bounds.right - tw));
+
     let top = rect.top;
-    if (left + tw > window.innerWidth - pad) {
-      left = rect.left - tw - 12;
-    }
-    if (left < pad) left = pad;
-    if (top + th > window.innerHeight - pad) {
-      top = window.innerHeight - th - pad;
-    }
-    if (top < pad) top = pad;
+    if (top + th > bounds.bottom) top = bounds.bottom - th;
+    if (top < bounds.top) top = bounds.top;
+
     tip.style.left = left + "px";
     tip.style.top = top + "px";
   }
+
+  window.__mtgPlaceTip = placeTip;
+  window.__mtgRestoreTip = restoreTip;
+
+  if (window.__mtgCardHoverBound) return;
+  window.__mtgCardHoverBound = true;
 
   document.addEventListener("mouseover", function (ev) {
     const anchor = ev.target && ev.target.closest
       ? ev.target.closest("[data-card-hover]")
       : null;
     if (!anchor) return;
-    const tip = anchor.querySelector(".card-tip");
+    const tip = anchor.querySelector(".card-tip") ||
+      (function () {
+        // Tip may already be portaled to body for this anchor.
+        const tips = document.body.querySelectorAll(":scope > .card-tip");
+        for (let i = 0; i < tips.length; i++) {
+          if (window.__mtgTipAnchors.get(tips[i]) === anchor) return tips[i];
+        }
+        return null;
+      })();
     if (!tip) return;
-    placeTip(anchor, tip);
+    window.__mtgPlaceTip(anchor, tip);
   }, true);
 
   document.addEventListener("mousemove", function (ev) {
-    const tip = document.querySelector(".card-tip.is-visible");
+    const tip = document.querySelector("body > .card-tip.is-visible, .card-tip.is-visible");
     if (!tip) return;
-    const anchor = tip.parentElement;
+    const anchor = window.__mtgTipAnchors.get(tip);
     if (!anchor || !anchor.contains(ev.target)) return;
-    placeTip(anchor, tip);
+    window.__mtgPlaceTip(anchor, tip);
   }, true);
 
   document.addEventListener("mouseout", function (ev) {
@@ -416,9 +489,22 @@ def _inject_card_hover_js() -> None:
     if (!anchor) return;
     const related = ev.relatedTarget;
     if (related && anchor.contains(related)) return;
-    const tip = anchor.querySelector(".card-tip");
-    if (tip) tip.classList.remove("is-visible");
+    let tip = anchor.querySelector(".card-tip");
+    if (!tip) {
+      const tips = document.body.querySelectorAll(":scope > .card-tip.is-visible");
+      for (let i = 0; i < tips.length; i++) {
+        if (window.__mtgTipAnchors.get(tips[i]) === anchor) { tip = tips[i]; break; }
+      }
+    }
+    if (tip) window.__mtgRestoreTip(tip);
   }, true);
+
+  window.addEventListener("resize", function () {
+    const tip = document.querySelector("body > .card-tip.is-visible");
+    if (!tip) return;
+    const anchor = window.__mtgTipAnchors.get(tip);
+    if (anchor) window.__mtgPlaceTip(anchor, tip);
+  });
 })();
 </script>
 """,
