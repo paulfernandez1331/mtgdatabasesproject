@@ -1,5 +1,57 @@
 # Design notes — Commander pod rating app
 
+## UI redesign plan (dashboard)
+
+**Goal:** Production-quality, single-screen-oriented dashboard. Keep all scoring/import logic. Kill nested expanders and long scroll.
+
+### Wireframe (1080p)
+
+```
+┌─ TOP BAR ─────────────────────────────────────────────────────────────┐
+│ ⚔ Pod Rater    [How scoring] [Weights]     Mongo · ready              │
+├─ BUILDER (full before rate / slim strip after) ───────────────────────┤
+│ [Deck 1 card] [Deck 2] [Deck 3] [Deck 4]  [+ Add]     [ Rate pod ▶ ] │
+│  source · status chips · warnings                                       │
+├─ LEADERBOARD (banner cards, equal height) ────────────────────────────┤
+│ ┌ Rank1 ┐ ┌ Rank2 ┐ ┌ Rank3 ┐ ┌ Rank4 ┐   ← click selects detail    │
+│ │ art   │ │ art   │ │ art   │ │ art   │                               │
+│ │ SCORE │ │ SCORE │ │ SCORE │ │ SCORE │                               │
+├─ WORKSPACE tabs: Compare | Deck detail ───────────────────────────────┤
+│ Compare: radar (all decks) | category heatmap (deck×category)         │
+│ Detail:  banner · oracle · vs-pod chips · category PILLS              │
+│          always-visible contributor CARD GRID (+ combo pieces)         │
+│          hover preview retained                                        │
+└───────────────────────────────────────────────────────────────────────┘
+```
+
+### Components
+| Piece | Implementation |
+|---|---|
+| Top bar | `st.container(horizontal=True)` + dialogs |
+| How scoring | `@st.dialog` (center, short) |
+| Weights | `@st.dialog(..., position="right")` side drawer |
+| Deck builder | bordered cards in `st.columns` / grid; `st.segmented_control` source; status `st.badge` |
+| Rate CTA | primary full-width button |
+| Post-rate strip | collapsed builder summary + “Edit pod” |
+| Leaderboard | equal banner HTML cards + select via `st.pills` or per-card buttons |
+| Compare | `st.echarts_chart` radar + heatmap (dark-styled) |
+| Detail | category `st.pills`; contributor HTML grid (no expanders) |
+| Hover tips | existing portaled CSS/JS tooltips |
+| Theme | dark `config.toml` + design tokens; deck accent palette |
+
+### Interaction rules
+- No nested expanders for core flows.
+- After Rate, focus jumps to leaderboard; builder collapses.
+- Selecting a leaderboard deck opens **Deck detail** tab with that deck.
+- Category pills switch the contributor grid in-place (fragment when possible).
+- Loading: `st.skeleton` / progress during analyze; empty states for unrated / no contributors.
+
+### Stages
+1. Theme tokens + design notes (this section)  
+2. App shell, builder, session-state flow  
+3. Leaderboard + compare charts  
+4. Detail panel (oracle, pills, grids, warnings) + polish pass  
+
 ## Data model (existing `mtg` DB, read-only)
 
 | Collection | Role | Join keys |
