@@ -165,6 +165,14 @@ div[data-testid="stToolbar"] { display: none; }
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent), 0 18px 40px rgba(0,0,0,0.5);
 }
 .deck-banner.detail { aspect-ratio: 21 / 9; margin-bottom: 0.75rem; }
+.deck-banner.compact { aspect-ratio: 16 / 9; }
+.deck-banner.compact .deck-banner-text .score { font-size: 2.15rem; }
+.deck-banner.compact .deck-banner-text .name { font-size: 0.92rem; }
+.deck-banner.compact .deck-banner-text { padding: 0.55rem 0.75rem 0.65rem; }
+.vs-row {
+  display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center;
+  max-height: 2.6rem; overflow: hidden;
+}
 .deck-banner-bg {
   position: absolute; inset: -12%;
   background-size: cover; background-position: center 28%;
@@ -768,6 +776,7 @@ def _deck_banner_html(
     rank: int | None = None,
     detail: bool = False,
     selected: bool = False,
+    compact: bool = False,
 ) -> str:
     arts = _commander_arts(d)
     art_urls = [a.get("art") or a.get("full") or "" for a in arts if a.get("art") or a.get("full")]
@@ -777,6 +786,8 @@ def _deck_banner_html(
         f'<div class="rank">Rank {rank}</div>' if rank is not None else '<div class="rank">Deck</div>'
     )
     cls = "deck-banner detail" if detail else "deck-banner"
+    if compact and not detail:
+        cls += " compact"
     if selected:
         cls += " selected"
     if len(art_urls) >= 2:
@@ -814,7 +825,7 @@ def _deck_banner_html(
 """
 
 
-def _vs_badges_html(d: dict) -> str:
+def _vs_badges_html(d: dict, *, limit: int | None = 4) -> str:
     bits = []
     for c in CAT_ORDER:
         m = float(d["opponent_multipliers"].get(c, 1.0))
@@ -822,15 +833,29 @@ def _vs_badges_html(d: dict) -> str:
             continue
         cls = "up" if m > 1 else "down"
         bits.append(
-            f'<span class="vs-badge {cls}" title="Base {d["category_scores_base"][c]:.0f} → '
-            f'{d["category_scores"][c]:.0f}">'
-            f"{CATEGORY_LABELS[c]} ×{m:.2f}</span>"
+            (
+                abs(m - 1.0),
+                f'<span class="vs-badge {cls}" title="Base {d["category_scores_base"][c]:.0f} → '
+                f'{d["category_scores"][c]:.0f}">'
+                f"{CATEGORY_LABELS[c]} ×{m:.2f}</span>",
+            )
         )
-    if not bits:
-        return '<span class="vs-badge">vs this pod: no category shifts</span>'
+    bits.sort(key=lambda t: -t[0])
+    labels = [b for _, b in bits]
+    if not labels:
+        return (
+            '<div class="vs-row"><span class="vs-badge">'
+            "vs this pod: no category shifts</span></div>"
+        )
+    extra = ""
+    shown = labels
+    if limit is not None and len(labels) > limit:
+        shown = labels[:limit]
+        extra = f'<span class="vs-badge">+{len(labels) - limit} more</span>'
     return (
-        '<div><span class="vs-badge">vs this pod</span> '
-        + "".join(bits)
+        '<div class="vs-row"><span class="vs-badge">vs pod</span> '
+        + "".join(shown)
+        + extra
         + "</div>"
     )
 
@@ -904,10 +929,11 @@ def _render_top_bar() -> None:
 """
         )
     with right:
-        b1, b2, b3 = st.columns(3)
+        b1, b2, b3 = st.columns([1.15, 1.15, 1.2], vertical_alignment="center")
         with b1:
             if st.button(
-                ":material/menu_book:",
+                "Scoring",
+                icon=":material/menu_book:",
                 help="How scoring works",
                 key="open_how",
                 width="stretch",
@@ -915,7 +941,8 @@ def _render_top_bar() -> None:
                 _how_scoring_dialog()
         with b2:
             if st.button(
-                ":material/tune:",
+                "Weights",
+                icon=":material/tune:",
                 help="Category weights",
                 key="open_weights",
                 width="stretch",
@@ -1143,43 +1170,49 @@ def _analyze_pod(deck_inputs: list[dict]) -> None:
     st.rerun()
 
 
-def _render_leaderboard(pod: list[dict], colors: list[str]) -> None:
+def _render_leaderboard(pod: list[dict], colors: list[str], *, compact: bool) -> None:
     st.markdown("##### :material/emoji_events: Pod ranking")
     labels = [f"#{i+1} {d['name']}" for i, d in enumerate(pod)]
     cols = st.columns(len(pod), gap="small")
     for idx, (col, d, color) in enumerate(zip(cols, pod, colors)):
         selected = st.session_state.selected_deck_idx == idx
         with col:
+            below = "" if compact else f'<div class="below">{_vs_badges_html(d)}</div>'
             st.html(
                 f"""
 <div class="score-card">
-  {_deck_banner_html(d, color=color, rank=idx + 1, detail=False, selected=selected)}
-  <div class="below">{_vs_badges_html(d)}</div>
+  {_deck_banner_html(
+      d, color=color, rank=idx + 1, detail=False, selected=selected, compact=compact
+  )}
+  {below}
 </div>
 """
             )
             if st.button(
-                "Open detail" if not selected else "Selected",
+                "Selected" if selected else "Details",
                 key=f"select_deck_{idx}",
                 width="stretch",
                 type="primary" if selected else "secondary",
-                disabled=selected,
             ):
                 st.session_state.selected_deck_idx = idx
                 st.session_state.workspace = "Deck detail"
                 st.rerun()
-    # Keep a compact selector for keyboard-friendly switching
+    prev_idx = int(st.session_state.selected_deck_idx)
     choice = st.pills(
         "Focus deck",
         options=list(range(len(pod))),
         format_func=lambda i: labels[i],
         selection_mode="single",
-        default=st.session_state.selected_deck_idx,
+        default=prev_idx,
         key="focus_deck_pills",
         label_visibility="collapsed",
     )
-    if choice is not None and choice != st.session_state.selected_deck_idx:
+    if choice is not None:
         st.session_state.selected_deck_idx = int(choice)
+        if int(choice) != prev_idx:
+            st.session_state.workspace = "Deck detail"
+            st.session_state.workspace_seg = "Deck detail"
+            st.rerun()
 
 
 @st.fragment
@@ -1234,7 +1267,7 @@ def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
                 else ""
             )
         )
-        st.html(_vs_badges_html(d))
+        st.html(_vs_badges_html(d, limit=None))
         for reason in d.get("reasons") or []:
             st.caption(reason)
     with meta_r:
@@ -1403,7 +1436,11 @@ def main() -> None:
     if st.session_state.selected_deck_idx >= len(pod):
         st.session_state.selected_deck_idx = 0
 
-    _render_leaderboard(pod, colors)
+    _render_leaderboard(
+        pod,
+        colors,
+        compact=(st.session_state.workspace == "Deck detail"),
+    )
 
     workspace = st.segmented_control(
         "Workspace",
