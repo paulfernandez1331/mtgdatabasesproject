@@ -36,6 +36,8 @@ Category mapping tweaks:
 - **Silence / flash hate** exact slugs only: `silence`, `rule-of-law`, `hate-flash`, `prevent-cast`.  
   Removed `gives-flash`, `gains-flash`, and `synergy-flash` (granting/gaining flash is not silence or flash hate).  
   Not included: `hate-flashback`, `hate-instant` / `hate-sorcery` (already under stax where relevant; not silence timing hate).
+- **Tutors** uses an **explicit include list** (no `tutor-*` prefix). Counts card/type/quality searches (`tutor-card`, `tutor-creature*`, `tutor-artifact*`, `tutor-enchantment*`, instants/sorceries, colors, `tutor-mv`, `tutor-cast`, etc.).  
+  Excludes land/ramp/fetch tutors (`tutor-land-*`, `tutor-land-basic`, `tutor-artifact-land`), destination-only tags shared with land tutors (`tutor-to-hand` / `battlefield` / `top` / …), `tutor-self`, partner/named-pair tutors (`tutors-by-name`), and targets (`tutored-by-name`).
 
 ### Combo weighting (inside the combo category)
 
