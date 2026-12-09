@@ -228,6 +228,9 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                     "contribution": 1.0,
                     "image": _img(uris, "small", "normal"),
                     "image_normal": _img(uris, "normal", "large", "small"),
+                    "mana_cost": (doc or {}).get("mana_cost") or "",
+                    "type_line": (doc or {}).get("type_line") or "",
+                    "oracle_text": (doc or {}).get("oracle_text") or "",
                 }
             )
         rows.sort(key=lambda r: (-r["contribution"], -r["qty"], r["name"].lower()))
@@ -278,6 +281,10 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                     "oracle_id": oid,
                     "cmc": mv_val,
                     "image": _img(uris, "small", "normal"),
+                    "image_normal": _img(uris, "normal", "large", "small"),
+                    "mana_cost": (doc or {}).get("mana_cost") or "",
+                    "type_line": (doc or {}).get("type_line") or "",
+                    "oracle_text": (doc or {}).get("oracle_text") or "",
                 }
             )
 

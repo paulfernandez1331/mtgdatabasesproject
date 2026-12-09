@@ -171,23 +171,92 @@ def _inject_css() -> None:
 .score-card .below {
   padding: 0.65rem 0.15rem 0.15rem;
 }
+.contrib-list { position: relative; }
 .contrib-row {
   display: flex;
   gap: 0.65rem;
   align-items: flex-start;
   padding: 0.45rem 0;
   border-bottom: 1px solid #e7dece;
+  position: relative;
+  cursor: default;
 }
-.contrib-row img {
+.contrib-row .contrib-thumb {
   width: 44px;
   height: auto;
   border-radius: 6px;
   border: 1px solid #d6cbb8;
   flex-shrink: 0;
+  background: #efe7da;
 }
 .contrib-row .meta { min-width: 0; }
 .contrib-row .meta strong { font-size: 0.95rem; }
 .contrib-row .meta .tags { color: #57534e; font-size: 0.82rem; }
+.combo-piece {
+  position: relative;
+  display: inline-block;
+  width: 100%;
+  margin-bottom: 0.35rem;
+}
+.combo-piece img.contrib-thumb {
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  border: 1px solid #d6cbb8;
+  display: block;
+}
+.card-tip {
+  display: none;
+  position: fixed;
+  z-index: 10000;
+  width: min(420px, calc(100vw - 24px));
+  max-height: min(70vh, 560px);
+  overflow: auto;
+  padding: 0.75rem;
+  border-radius: 14px;
+  border: 1px solid #cbbfaa;
+  background: linear-gradient(160deg, #fffdf8 0%, #f3ebe0 100%);
+  box-shadow: 0 18px 40px rgba(28, 25, 23, 0.28);
+  pointer-events: none;
+}
+.card-tip.is-visible { display: flex; gap: 0.75rem; align-items: flex-start; }
+.card-tip img {
+  width: 168px;
+  max-width: 42%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid #d6cbb8;
+  flex-shrink: 0;
+  background: #1c1917;
+}
+.card-tip .tip-body { min-width: 0; flex: 1; }
+.card-tip .tip-name {
+  font-family: Fraunces, serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #1c1917;
+  line-height: 1.2;
+  margin: 0 0 0.2rem;
+}
+.card-tip .tip-cost {
+  font-family: "Source Sans 3", sans-serif;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0f766e;
+  margin: 0 0 0.25rem;
+}
+.card-tip .tip-type {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #44403c;
+  margin: 0 0 0.45rem;
+}
+.card-tip .tip-oracle {
+  font-size: 0.86rem;
+  line-height: 1.35;
+  color: #292524;
+  white-space: pre-wrap;
+}
 .vs-badge {
   display: inline-block;
   font-size: 0.78rem;
@@ -204,6 +273,156 @@ def _inject_css() -> None:
 .vs-badge.down { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
 </style>
 """
+    )
+
+
+def _esc(text: object) -> str:
+    return (
+        str(text or "")
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+    )
+
+
+def _card_tip_markup(card: dict) -> str:
+    name = _esc(card.get("name") or "Unknown")
+    cost = _esc(card.get("mana_cost") or "—")
+    type_line = _esc(card.get("type_line") or "—")
+    oracle = _esc(card.get("oracle_text") or "No oracle text.")
+    img = _esc(card.get("image_normal") or card.get("image") or "")
+    img_tag = (
+        f'<img src="{img}" alt="{name}"/>'
+        if img
+        else (
+            '<div style="width:168px;height:234px;background:#efe7da;'
+            'border-radius:10px;"></div>'
+        )
+    )
+    return (
+        f'<div class="card-tip" role="tooltip">'
+        f"{img_tag}"
+        f'<div class="tip-body">'
+        f'<div class="tip-name">{name}</div>'
+        f'<div class="tip-cost">{cost}</div>'
+        f'<div class="tip-type">{type_line}</div>'
+        f'<div class="tip-oracle">{oracle}</div>'
+        f"</div></div>"
+    )
+
+
+def _contrib_rows_html(rows: list[dict]) -> str:
+    bits = ['<div class="contrib-list">']
+    for row in rows:
+        tags = ", ".join(row.get("tags") or []) or "—"
+        qty = row.get("qty") or 1
+        qty_bit = f" ×{qty}" if qty > 1 else ""
+        img = _esc(row.get("image") or "")
+        name = _esc(row.get("name") or "")
+        img_tag = (
+            f'<img class="contrib-thumb" src="{img}" alt="{name}"/>' if img else ""
+        )
+        bits.append(
+            f'<div class="contrib-row" data-card-hover="1">'
+            f"{img_tag}"
+            f'<div class="meta"><strong>{name}{qty_bit}</strong>'
+            f'<div class="tags">tags: {_esc(tags)} · '
+            f'contribution: {row.get("contribution", 1):.0f} '
+            f"(distinct card)</div></div>"
+            f"{_card_tip_markup(row)}"
+            f"</div>"
+        )
+    bits.append("</div>")
+    return "".join(bits)
+
+
+def _combo_piece_html(piece: dict) -> str:
+    name = _esc(piece.get("name") or "")
+    img = _esc(piece.get("image") or "")
+    img_tag = (
+        f'<img class="contrib-thumb" src="{img}" alt="{name}"/>' if img else ""
+    )
+    cmc = piece.get("cmc")
+    cmc_bit = f" · CMC {cmc}" if cmc is not None else ""
+    return (
+        f'<div class="combo-piece" data-card-hover="1">'
+        f"{img_tag}"
+        f'<div class="meta" style="margin-top:0.25rem;font-size:0.82rem;">'
+        f"{name}{cmc_bit}</div>"
+        f"{_card_tip_markup(piece)}"
+        f"</div>"
+    )
+
+
+def _inject_card_hover_js() -> None:
+    st.html(
+        """
+<script>
+(function () {
+  if (window.__mtgCardHoverBound) return;
+  window.__mtgCardHoverBound = true;
+
+  function placeTip(anchor, tip) {
+    // Hide other tips so only one popup is visible.
+    document.querySelectorAll(".card-tip.is-visible").forEach(function (t) {
+      if (t !== tip) t.classList.remove("is-visible");
+    });
+    tip.classList.add("is-visible");
+    // Measure after becoming visible; fall back to estimated size.
+    tip.style.left = "0px";
+    tip.style.top = "0px";
+    const pad = 12;
+    const rect = anchor.getBoundingClientRect();
+    let tipRect = tip.getBoundingClientRect();
+    const tw = tipRect.width || 420;
+    const th = tipRect.height || 280;
+    let left = rect.right + 12;
+    let top = rect.top;
+    if (left + tw > window.innerWidth - pad) {
+      left = rect.left - tw - 12;
+    }
+    if (left < pad) left = pad;
+    if (top + th > window.innerHeight - pad) {
+      top = window.innerHeight - th - pad;
+    }
+    if (top < pad) top = pad;
+    tip.style.left = left + "px";
+    tip.style.top = top + "px";
+  }
+
+  document.addEventListener("mouseover", function (ev) {
+    const anchor = ev.target && ev.target.closest
+      ? ev.target.closest("[data-card-hover]")
+      : null;
+    if (!anchor) return;
+    const tip = anchor.querySelector(".card-tip");
+    if (!tip) return;
+    placeTip(anchor, tip);
+  }, true);
+
+  document.addEventListener("mousemove", function (ev) {
+    const tip = document.querySelector(".card-tip.is-visible");
+    if (!tip) return;
+    const anchor = tip.parentElement;
+    if (!anchor || !anchor.contains(ev.target)) return;
+    placeTip(anchor, tip);
+  }, true);
+
+  document.addEventListener("mouseout", function (ev) {
+    const anchor = ev.target && ev.target.closest
+      ? ev.target.closest("[data-card-hover]")
+      : null;
+    if (!anchor) return;
+    const related = ev.relatedTarget;
+    if (related && anchor.contains(related)) return;
+    const tip = anchor.querySelector(".card-tip");
+    if (tip) tip.classList.remove("is-visible");
+  }, true);
+})();
+</script>
+""",
+        unsafe_allow_javascript=True,
     )
 
 
@@ -406,6 +625,7 @@ def main() -> None:
     if "n_decks" not in st.session_state:
         st.session_state.n_decks = 4
     _inject_css()
+    _inject_card_hover_js()
 
     st.html(
         """
@@ -744,43 +964,18 @@ def main() -> None:
                                 f"`{combo.get('bracketTag')}` · "
                                 f"pop {combo.get('popularity', 0)}"
                             )
-                            piece_cols = st.columns(min(5, max(1, len(combo.get("card_rows") or []))))
-                            for pc, piece in zip(
-                                piece_cols, combo.get("card_rows") or []
-                            ):
-                                with pc:
-                                    if piece.get("image"):
-                                        st.image(
-                                            piece["image"],
-                                            width="stretch",
-                                            alt=piece.get("name") or "combo piece",
-                                        )
-                                    st.caption(
-                                        f"{piece.get('name')} · CMC {piece.get('cmc')}"
-                                    )
+                            pieces = combo.get("card_rows") or []
+                            if pieces:
+                                st.html(
+                                    '<div class="contrib-list" style="'
+                                    "display:grid;grid-template-columns:"
+                                    f"repeat({min(5, len(pieces))},1fr);gap:0.55rem;\">"
+                                    + "".join(_combo_piece_html(p) for p in pieces)
+                                    + "</div>"
+                                )
                             st.divider()
                     else:
-                        html_bits = ['<div class="contrib-list">']
-                        for row in rows:
-                            tags = ", ".join(row.get("tags") or []) or "—"
-                            qty = row.get("qty") or 1
-                            qty_bit = f" ×{qty}" if qty > 1 else ""
-                            img = row.get("image") or ""
-                            img_tag = (
-                                f'<img src="{img}" alt="{row.get("name", "")}"/>'
-                                if img
-                                else ""
-                            )
-                            html_bits.append(
-                                f'<div class="contrib-row">{img_tag}'
-                                f'<div class="meta"><strong>{row.get("name")}'
-                                f"{qty_bit}</strong>"
-                                f'<div class="tags">tags: {tags} · '
-                                f'contribution: {row.get("contribution", 1):.0f} '
-                                f"(distinct card)</div></div></div>"
-                            )
-                        html_bits.append("</div>")
-                        st.html("".join(html_bits))
+                        st.html(_contrib_rows_html(rows))
 
             if d["unresolved"]:
                 st.warning(

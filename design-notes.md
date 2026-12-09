@@ -30,6 +30,10 @@ Existing: removal, board wipes, ramp, card draw, tutors, interaction, protection
 Added: **stax**, **non-combat damage**, **go-wide / overrun**, **silence / flash hate**.  
 Raw tag signal = count of **distinct** deck cards with a matching `tag_slug`.
 
+Category mapping tweaks:
+- **Board wipes** exact slugs: `sweeper`, `multi-removal`, **`sweeper-one-sided`** (so one-sided wipe like All Is Dust counts).
+- **Protection** still uses `protects-*` plus `gives-protection` / `gains-protection` / `unique-protection`, but **`protects-self` is excluded** (self-only keyword protection, e.g. Stonecoil Serpent, is not board protection).
+
 ### Combo weighting (inside the combo category)
 
 For each contained variant:

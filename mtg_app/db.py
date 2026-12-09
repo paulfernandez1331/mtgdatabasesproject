@@ -81,9 +81,14 @@ def resolve_card_names(names: list[str]) -> dict[str, dict[str, Any]]:
         "type_line": 1,
         "color_identity": 1,
         "mana_cost": 1,
+        "oracle_text": 1,
         "legalities.commander": 1,
         "image_uris": 1,
         "card_faces.image_uris": 1,
+        "card_faces.oracle_text": 1,
+        "card_faces.mana_cost": 1,
+        "card_faces.type_line": 1,
+        "card_faces.name": 1,
     }
 
     # Exact match batch (uses name index).
@@ -92,13 +97,38 @@ def resolve_card_names(names: list[str]) -> dict[str, dict[str, Any]]:
     by_name = {d["name"]: d for d in docs}
 
     def _with_images(doc: dict[str, Any]) -> dict[str, Any]:
-        if doc.get("image_uris"):
-            return doc
         faces = doc.get("card_faces") or []
-        if faces and isinstance(faces[0], dict) and faces[0].get("image_uris"):
-            doc = dict(doc)
-            doc["image_uris"] = faces[0]["image_uris"]
-        return doc
+        needs_copy = False
+        out = doc
+        if not doc.get("image_uris") and faces and isinstance(faces[0], dict):
+            if faces[0].get("image_uris"):
+                out = dict(doc)
+                out["image_uris"] = faces[0]["image_uris"]
+                needs_copy = True
+        if not doc.get("oracle_text") and faces:
+            texts = [
+                str(f.get("oracle_text"))
+                for f in faces
+                if isinstance(f, dict) and f.get("oracle_text")
+            ]
+            if texts:
+                if not needs_copy:
+                    out = dict(out)
+                    needs_copy = True
+                out["oracle_text"] = "\n\n".join(texts)
+        if not doc.get("mana_cost") and faces and isinstance(faces[0], dict):
+            if faces[0].get("mana_cost"):
+                if not needs_copy:
+                    out = dict(out)
+                    needs_copy = True
+                out["mana_cost"] = faces[0]["mana_cost"]
+        if not doc.get("type_line") and faces and isinstance(faces[0], dict):
+            if faces[0].get("type_line"):
+                if not needs_copy:
+                    out = dict(out)
+                    needs_copy = True
+                out["type_line"] = faces[0]["type_line"]
+        return out
 
     for n in unique:
         if n in by_name:

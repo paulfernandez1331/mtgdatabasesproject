@@ -24,7 +24,7 @@ CATEGORY_DEFS: dict[str, dict] = {
     "board_wipes": {
         "label": "Board wipes",
         "weight": 1.0,
-        "exact": {"sweeper", "multi-removal"},
+        "exact": {"sweeper", "multi-removal", "sweeper-one-sided"},
         "prefixes": (),
     },
     "ramp": {
@@ -75,14 +75,16 @@ CATEGORY_DEFS: dict[str, dict] = {
     "protection": {
         "label": "Protection",
         "weight": 1.0,
+        # protects-self is keyword protection on the card itself (e.g. hexproof
+        # on Stonecoil Serpent), not protecting your board — excluded below.
         "exact": {
             "protects-creature",
-            "protects-self",
             "gives-protection",
             "gains-protection",
             "unique-protection",
         },
         "prefixes": ("protects-",),
+        "exclude": {"protects-self"},
     },
     "recursion": {
         "label": "Recursion",
@@ -173,6 +175,9 @@ def slug_categories(slug: str) -> list[str]:
     hits: list[str] = []
     for key, spec in CATEGORY_DEFS.items():
         if spec.get("computed"):
+            continue
+        exclude = spec.get("exclude") or set()
+        if slug in exclude:
             continue
         exact = spec.get("exact") or set()
         prefixes = spec.get("prefixes") or ()
