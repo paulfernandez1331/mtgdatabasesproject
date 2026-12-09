@@ -695,7 +695,8 @@ def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
                     "color": "#F8FAFC",
                     "fontWeight": 700,
                     "fontSize": 12,
-                    "formatter": "{c}",
+                    # Heatmap data is [x, y, value] — show value only.
+                    "formatter": "{@[2]}",
                 },
                 "itemStyle": {
                     "borderColor": "#0B0F14",
