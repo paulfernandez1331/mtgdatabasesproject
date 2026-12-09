@@ -60,62 +60,116 @@ def _inject_css() -> None:
   color: #44403c;
 }
 .score-card {
-  border: 1px solid #cbbfaa;
+  border: none;
   border-radius: 16px;
-  padding: 1rem 1.1rem 1.15rem;
-  background: rgba(255,255,255,0.78);
+  padding: 0;
+  background: transparent;
+  overflow: visible;
 }
-.score-card .rank {
-  font-size: 0.85rem;
-  letter-spacing: 0.08em;
+.deck-banner {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 10px 28px rgba(28, 25, 23, 0.20);
+  border: 1px solid rgba(203, 191, 170, 0.85);
+  background: #1c1917;
+}
+.deck-banner.detail {
+  aspect-ratio: 21 / 9;
+  margin-bottom: 0.85rem;
+}
+.deck-banner-bg {
+  position: absolute;
+  inset: -12%;
+  background-size: cover;
+  background-position: center 28%;
+  filter: blur(22px) saturate(1.05) brightness(0.45);
+  transform: scale(1.08);
+}
+.deck-banner-arts {
+  position: absolute;
+  inset: 0;
+}
+.deck-banner-art {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center 28%;
+  background-repeat: no-repeat;
+}
+.deck-banner-art.partner-a {
+  clip-path: polygon(0 0, 62% 0, 38% 100%, 0 100%);
+}
+.deck-banner-art.partner-b {
+  clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%);
+}
+.deck-banner-seam {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 44%,
+    rgba(255,255,255,0.18) 49.5%,
+    rgba(0,0,0,0.18) 50.5%,
+    transparent 56%
+  );
+  pointer-events: none;
+  opacity: 0.9;
+}
+.deck-banner-overlay {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.12) 35%, rgba(0,0,0,0.78) 100%),
+    linear-gradient(90deg, rgba(0,0,0,0.28) 0%, transparent 35%, transparent 65%, rgba(0,0,0,0.22) 100%);
+  pointer-events: none;
+}
+.deck-banner-accent {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 5px;
+  background: var(--accent, #0f766e);
+}
+.deck-banner-text {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 0.85rem 1rem 0.95rem;
+  color: #fafaf9;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.55);
+}
+.deck-banner-text .rank {
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #78716c;
   font-weight: 700;
+  opacity: 0.9;
+  margin: 0 0 0.15rem;
 }
-.score-card .score {
+.deck-banner-text .score {
   font-family: Fraunces, serif;
-  font-size: 3.4rem;
+  font-size: 2.75rem;
   line-height: 1;
   font-weight: 700;
-  margin: 0.2rem 0 0.35rem;
+  margin: 0 0 0.25rem;
 }
-.score-card .name {
-  font-size: 1.2rem;
+.deck-banner.detail .deck-banner-text .score {
+  font-size: 3.1rem;
+}
+.deck-banner-text .name {
+  font-size: 1.05rem;
   font-weight: 700;
   margin: 0;
+  line-height: 1.2;
 }
-.score-card .cmd {
-  color: #57534e;
-  font-size: 0.98rem;
-  margin: 0.15rem 0 0.55rem;
+.deck-banner-text .cmd {
+  font-size: 0.88rem;
+  opacity: 0.92;
+  margin: 0.15rem 0 0;
 }
-.score-card .cmd-art-row {
-  display: flex;
-  gap: 0.45rem;
-  margin-bottom: 0.65rem;
-  align-items: flex-start;
-}
-.score-card .cmd-art-row figure {
-  margin: 0;
-  flex: 1;
-  min-width: 0;
-}
-.score-card .cmd-art-row img.cmd-art {
-  width: 100%;
-  height: auto;
-  max-height: none;
-  object-fit: contain;
-  object-position: top center;
-  border-radius: 10px;
-  border: 1px solid #d6cbb8;
-  background: #ebe3d4;
-  display: block;
-}
-.score-card .cmd-art-row figcaption {
-  font-size: 0.72rem;
-  color: #57534e;
-  margin-top: 0.2rem;
-  text-align: center;
+.score-card .below {
+  padding: 0.65rem 0.15rem 0.15rem;
 }
 .contrib-row {
   display: flex;
@@ -235,6 +289,69 @@ def _per_deck_bars(d: dict, color: str) -> dict:
             }
         ],
     }
+
+
+def _commander_arts(d: dict) -> list[dict]:
+    metas = list(d.get("commander_image_meta") or [])
+    if metas:
+        return metas
+    imgs = d.get("commander_images") or []
+    names = d.get("commanders") or ["Commander"]
+    return [
+        {"name": names[i] if i < len(names) else "Commander", "art": img}
+        for i, img in enumerate(imgs)
+    ]
+
+
+def _deck_banner_html(
+    d: dict,
+    *,
+    color: str,
+    rank: int | None = None,
+    detail: bool = False,
+) -> str:
+    """Uniform art_crop banner for ranking cards and detail headers."""
+    arts = _commander_arts(d)
+    art_urls = [a.get("art") or a.get("full") or "" for a in arts if a.get("art") or a.get("full")]
+    primary = art_urls[0] if art_urls else ""
+    cmds = ", ".join(d.get("commanders") or []) or "—"
+    rank_html = (
+        f'<div class="rank">Rank {rank}</div>' if rank is not None else '<div class="rank">Deck</div>'
+    )
+    cls = "deck-banner detail" if detail else "deck-banner"
+    if len(art_urls) >= 2:
+        arts_html = f"""
+<div class="deck-banner-arts">
+  <div class="deck-banner-art partner-a" style="background-image:url('{art_urls[0]}')"></div>
+  <div class="deck-banner-art partner-b" style="background-image:url('{art_urls[1]}')"></div>
+  <div class="deck-banner-seam"></div>
+</div>"""
+    elif primary:
+        arts_html = f"""
+<div class="deck-banner-arts">
+  <div class="deck-banner-art" style="background-image:url('{primary}')"></div>
+</div>"""
+    else:
+        arts_html = '<div class="deck-banner-arts"></div>'
+    bg = (
+        f'<div class="deck-banner-bg" style="background-image:url(\'{primary}\')"></div>'
+        if primary
+        else ""
+    )
+    return f"""
+<div class="{cls}" style="--accent:{color};">
+  {bg}
+  {arts_html}
+  <div class="deck-banner-overlay"></div>
+  <div class="deck-banner-accent"></div>
+  <div class="deck-banner-text">
+    {rank_html}
+    <div class="score">{d["overall"]:.0f}</div>
+    <p class="name">{d["name"]}</p>
+    <p class="cmd">{cmds}</p>
+  </div>
+</div>
+"""
 
 
 def _vs_badges_html(d: dict) -> str:
@@ -453,41 +570,11 @@ def main() -> None:
     rank_cols = st.columns(len(pod))
     for idx, (col, d, color) in enumerate(zip(rank_cols, pod, colors), start=1):
         with col:
-            metas = d.get("commander_image_meta") or []
-            if not metas and d.get("commander_images"):
-                metas = [
-                    {"name": n, "full": img}
-                    for n, img in zip(
-                        d.get("commanders") or ["Commander"],
-                        d["commander_images"],
-                    )
-                ]
-            figures = []
-            for meta in metas:
-                src = meta.get("full") or meta.get("art")
-                if not src:
-                    continue
-                cap = meta.get("name") or ""
-                figures.append(
-                    f'<figure><img class="cmd-art" src="{src}" '
-                    f'alt="Full card art for {cap}"/>'
-                    f"<figcaption>{cap}</figcaption></figure>"
-                )
-            img_html = (
-                f'<div class="cmd-art-row">{"".join(figures)}</div>'
-                if figures
-                else ""
-            )
-            cmds = ", ".join(d["commanders"]) or "—"
             st.html(
                 f"""
-<div class="score-card" style="border-top: 6px solid {color};">
-  {img_html}
-  <div class="rank">Rank {idx}</div>
-  <div class="score" style="color:{color};">{d["overall"]:.0f}</div>
-  <p class="name">{d["name"]}</p>
-  <p class="cmd">{cmds}</p>
-  {_vs_badges_html(d)}
+<div class="score-card">
+  {_deck_banner_html(d, color=color, rank=idx, detail=False)}
+  <div class="below">{_vs_badges_html(d)}</div>
 </div>
 """
             )
@@ -580,48 +667,30 @@ def main() -> None:
             f"#{i + 1} · {d['name']} · score {d['overall']:.0f}",
             expanded=(i == 0),
         ):
-            top = st.container(horizontal=True, gap="large")
-            with top:
-                metas = d.get("commander_image_meta") or []
-                if metas:
-                    img_cols = st.columns(len(metas))
-                    for col_img, meta in zip(img_cols, metas):
-                        with col_img:
-                            src = meta.get("full") or meta.get("art")
-                            if src:
-                                st.image(
-                                    src,
-                                    width="stretch",
-                                    alt=f"Full card image for {meta.get('name', 'commander')}",
-                                )
-                                st.caption(meta.get("name") or "")
-                with st.container():
-                    st.markdown(
-                        f"**Commanders:** {', '.join(d['commanders']) or '—'}  \n"
-                        f"**Color identity:** {''.join(d['color_identity']) or 'C'}  \n"
-                        f"**Total cards:** {d['card_count']} · "
-                        f"**Resolved copies:** {d.get('resolved_copies', d['card_count'])} · "
-                        f"**Unique cards:** {d.get('unique_resolved', d['resolved_count'])}"
-                        + (
-                            f" · **Avg CMC:** {d['avg_cmc']:.2f}"
-                            if d["avg_cmc"] is not None
-                            else ""
-                        )
-                    )
-                    with st.expander("Card quantities", expanded=False):
-                        qty_labels = d.get("quantity_labels") or []
-                        # Highlight multiplies (basics etc.)
-                        multis = [
-                            lab
-                            for lab in qty_labels
-                            if "×" in lab or " x" in lab.lower()
-                        ]
-                        if multis:
-                            st.markdown("**Duplicates / basics:** " + ", ".join(multis))
-                        st.write(", ".join(qty_labels))
-                    st.html(_vs_badges_html(d))
-                    for reason in d["reasons"]:
-                        st.write(f"- {reason}")
+            st.html(_deck_banner_html(d, color=color, rank=i + 1, detail=True))
+            st.markdown(
+                f"**Commanders:** {', '.join(d['commanders']) or '—'}  \n"
+                f"**Color identity:** {''.join(d['color_identity']) or 'C'}  \n"
+                f"**Total cards:** {d['card_count']} · "
+                f"**Resolved copies:** {d.get('resolved_copies', d['card_count'])} · "
+                f"**Unique cards:** {d.get('unique_resolved', d['resolved_count'])}"
+                + (
+                    f" · **Avg CMC:** {d['avg_cmc']:.2f}"
+                    if d["avg_cmc"] is not None
+                    else ""
+                )
+            )
+            st.html(_vs_badges_html(d))
+            for reason in d["reasons"]:
+                st.write(f"- {reason}")
+            with st.expander("Card quantities", expanded=False):
+                qty_labels = d.get("quantity_labels") or []
+                multis = [
+                    lab for lab in qty_labels if "×" in lab or " x" in lab.lower()
+                ]
+                if multis:
+                    st.markdown("**Duplicates / basics:** " + ", ".join(multis))
+                st.write(", ".join(qty_labels))
 
             st.echarts_chart(
                 _per_deck_bars(d, color),

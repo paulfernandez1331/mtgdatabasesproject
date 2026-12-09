@@ -171,16 +171,16 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
     for cname in deck.commanders:
         doc = resolved.get(cname) or {}
         uris = doc.get("image_uris") or {}
-        # Prefer full card image for headers (uncropped); fall back to art_crop.
-        full = _img(uris, "normal", "large", "png", "art_crop", "small")
-        if full:
-            analysis.commander_images.append(full)
+        # Banner uses art_crop (illustration only). Thumbnails can use small.
+        art = _img(uris, "art_crop", "normal", "large")
+        if art:
+            analysis.commander_images.append(art)
             analysis.commander_image_meta.append(
                 {
                     "name": cname,
-                    "full": full,
-                    "art": _img(uris, "art_crop", "normal") or full,
-                    "thumb": _img(uris, "small", "normal") or full,
+                    "art": art,
+                    "full": _img(uris, "normal", "large") or art,
+                    "thumb": _img(uris, "small", "normal") or art,
                 }
             )
 
