@@ -251,9 +251,16 @@ def find_combos_in_deck(
     oracle_ids: list[str],
     *,
     max_pieces: int = 5,
+    min_pieces: int = 2,
     limit: int = 60,
 ) -> list[dict[str, Any]]:
-    """Return combo variants fully contained in the deck's oracle set."""
+    """Return combo variants fully contained in the deck's oracle set.
+
+    Guards (also re-checked in Python via ``mtg_app.combos``):
+    - every card has a non-empty ``oracleId``
+    - at least ``min_pieces`` cards (rejects 1-card "engine" stubs)
+    - ``$setIsSubset`` of those oracleIds against the deck
+    """
     if not oracle_ids:
         return []
     oid_set = list(dict.fromkeys(oracle_ids))
@@ -262,11 +269,33 @@ def find_combos_in_deck(
         {"$match": {"cards.oracleId": {"$in": oid_set}}},
         {
             "$addFields": {
-                "oracleIds": "$cards.oracleId",
-                "pieceCount": {"$size": "$cards"},
+                "pieceCount": {"$size": {"$ifNull": ["$cards", []]}},
+                "oracleIds": {
+                    "$filter": {
+                        "input": {"$ifNull": ["$cards.oracleId", []]},
+                        "as": "oid",
+                        "cond": {
+                            "$and": [
+                                {"$ne": ["$$oid", None]},
+                                {"$ne": ["$$oid", ""]},
+                            ]
+                        },
+                    }
+                },
             }
         },
-        {"$match": {"pieceCount": {"$lte": max_pieces}}},
+        # Drop variants with empty/template pieces or too few/many cards.
+        {
+            "$match": {
+                "$expr": {
+                    "$and": [
+                        {"$gte": ["$pieceCount", min_pieces]},
+                        {"$lte": ["$pieceCount", max_pieces]},
+                        {"$eq": [{"$size": "$oracleIds"}, "$pieceCount"]},
+                    ]
+                }
+            }
+        },
         {
             "$match": {
                 "$expr": {"$setIsSubset": ["$oracleIds", oid_set]},
@@ -283,6 +312,7 @@ def find_combos_in_deck(
                 "produces": 1,
                 "cards": 1,
                 "pieceCount": 1,
+                "oracleIds": 1,
             }
         },
     ]

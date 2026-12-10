@@ -13,6 +13,7 @@ from .categories import (
     CATEGORY_WEIGHTS,
     slug_categories,
 )
+from .combos import filter_combos_for_deck
 from .db import (
     cmc_by_oracle_ids,
     find_combos_in_deck,
@@ -313,7 +314,13 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
         contributions[cat] = rows
         cat_cards[cat] = [r["name"] for r in rows]
 
-    combos = find_combos_in_deck(oracle_ids, max_pieces=5, limit=60)
+    raw_combos = find_combos_in_deck(oracle_ids, max_pieces=5, min_pieces=2, limit=60)
+    # Defense in depth: reject 1-card engines, unresolved pieces, off-identity lines.
+    combos = filter_combos_for_deck(
+        raw_combos,
+        deck_oracle_ids=oracle_ids,
+        deck_color_identity=analysis.color_identity,
+    )
     analysis.combos = combos
 
     combo_oids: list[str] = []
@@ -381,6 +388,7 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                 "produces": label,
                 "produces_all": produces[:8],
                 "cards": card_names,
+                "card_names": [p["name"] for p in piece_rows],
                 "card_rows": piece_rows,
                 "n_cards": pieces,
                 "total_mv": total_mv,
@@ -388,6 +396,8 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                 "contribution": w,
                 "bracketTag": combo.get("bracketTag"),
                 "popularity": combo.get("popularity"),
+                "variant_id": str(combo.get("_id") or ""),
+                "identity": combo.get("identity") or "",
             }
         )
 

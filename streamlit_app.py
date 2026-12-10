@@ -452,6 +452,10 @@ div[data-testid="stVegaLiteChart"] {
   display: flex; flex-wrap: wrap; gap: 0.15rem 0.55rem;
 }
 .combo-row-head .stats b { color: #CBD5E1; font-weight: 700; }
+.combo-card-names {
+  font-size: 0.78rem; color: #CBD5E1; line-height: 1.35;
+  margin-top: 0.12rem;
+}
 .combo-thumbs {
   display: flex; flex-wrap: wrap; gap: 0.32rem; align-items: center;
   flex: 0 1 auto;
@@ -684,6 +688,10 @@ def _combo_list_html(combos: list[dict]) -> str:
         total_mv = float(combo.get("total_mv") or 0.0)
         bracket = _esc(combo.get("bracketTag") or "—")
         pop = combo.get("popularity", 0)
+        card_names = combo.get("card_names") or [
+            (p.get("name") or "?") for p in (combo.get("card_rows") or [])
+        ]
+        cards_line = " · ".join(_esc(n) for n in card_names)
         thumbs = "".join(
             _combo_thumb_html(p) for p in (combo.get("card_rows") or [])
         )
@@ -697,7 +705,9 @@ def _combo_list_html(combos: list[dict]) -> str:
             f"<span>MV <b>{total_mv:.1f}</b></span>"
             f"<span>bracket <b>{bracket}</b></span>"
             f"<span>pop <b>{_esc(pop)}</b></span>"
-            "</div></div>"
+            "</div>"
+            f'<div class="combo-card-names">{cards_line}</div>'
+            "</div>"
             f'<div class="combo-thumbs">{thumbs}</div>'
             "</div>"
         )
