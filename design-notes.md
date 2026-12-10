@@ -95,10 +95,15 @@ Category mapping tweaks:
 
 For each contained variant:
 
-`weight = (2/n_cards)^2.5 × exp(-0.40 × total_MV) × bracket × (1 + ln(1+popularity))`
+`weight = (2/n_eff)^2.5 × exp(-0.40 × total_MV) × bracket × (1 + ln(1+popularity))`
 
-`total_MV` = sum of `cards.cmc` joined by `oracleId` (missing cmc treated as 3).  
-Cheap 2-card combos (e.g. Thassa’s Oracle + Demonic Consultation, MV≈3) dominate; expensive 5-card piles (MV≈18) are tiny.  
+- **`n`** = number of **non-commander** cards in the variant (commanders / partners / backgrounds are excluded because they are always available in the command zone).
+- **`n_eff = max(n, 2)`** — floor so a commander + 1 other card does not explode to `(2/1)^2.5` and cannot beat a true 2-card non-commander package on compactness alone.
+- **`total_MV`** = sum of `cards.cmc` for **all** pieces including the commander (missing cmc treated as 3).
+
+Validation still requires **≥ 2 resolved cards total** in the variant (the commander counts toward that), so one-card engine stubs (e.g. Stella Lee alone) stay rejected.
+
+Cheap compact combos (e.g. Thassa’s Oracle + Demonic Consultation, MV≈3) dominate; expensive 5-card piles (MV≈18) are tiny.  
 **Category weight for combo defaults to 1.0** (equal to other categories); users can change all weights in the sidebar.
 
 ### Opponent pressure

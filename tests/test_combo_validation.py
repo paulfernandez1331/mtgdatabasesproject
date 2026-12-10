@@ -132,7 +132,7 @@ def test_quick_draw_no_longer_reports_stella_solo_combo():
     )
     assert analysis.combo_details == []
     assert all(
-        c.get("n_cards", 0) >= 2 for c in analysis.combo_details
+        c.get("n_pieces", c.get("n_cards", 0)) >= 2 for c in analysis.combo_details
     )
 
 
@@ -158,10 +158,14 @@ def test_all_sample_combos_have_every_card_in_deck():
                     problems.append(
                         f"{name}: {combo.get('_id')} missing {card.get('name')}"
                     )
-        # Cross-check details rows
+        # Cross-check details rows (total pieces >= 2; n_cards is non-commander count).
         for detail in analysis.combo_details:
-            assert detail["n_cards"] >= 2
+            pieces = int(detail.get("n_pieces") or len(detail.get("card_rows") or []))
+            assert pieces >= 2
             assert len(detail.get("card_rows") or []) >= 2
+            assert detail.get("n_cards", 0) == pieces - int(
+                detail.get("n_commanders") or 0
+            )
             for row in detail["card_rows"]:
                 assert row.get("oracle_id") in deck_oids, (
                     f"{name}: {detail.get('produces')} missing {row.get('name')}"

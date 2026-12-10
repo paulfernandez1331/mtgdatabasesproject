@@ -796,7 +796,17 @@ def _combo_list_html(combos: list[dict]) -> str:
         if extras:
             produces_bit += f' <span style="color:#64748B;font-weight:600;">(+{len(extras)} more)</span>'
         weight = float(combo.get("weight") or 0.0)
-        n_cards = int(combo.get("n_cards") or len(combo.get("card_rows") or []))
+        n_cards = int(combo.get("n_cards") or 0)
+        n_cmd = int(combo.get("n_commanders") or 0)
+        includes_cmd = bool(combo.get("includes_commander")) or n_cmd > 0
+        if not n_cards and not includes_cmd:
+            n_cards = len(combo.get("card_rows") or [])
+        if includes_cmd:
+            card_count_label = (
+                f"<b>{n_cards}</b> card{'s' if n_cards != 1 else ''} + commander"
+            )
+        else:
+            card_count_label = f"<b>{n_cards}</b> cards"
         total_mv = float(combo.get("total_mv") or 0.0)
         bracket = _esc(combo.get("bracketTag") or "—")
         pop = combo.get("popularity", 0)
@@ -813,7 +823,7 @@ def _combo_list_html(combos: list[dict]) -> str:
             f'<div class="produces">{produces_bit}</div>'
             '<div class="stats">'
             f"<span>weight <b>{weight:.4f}</b></span>"
-            f"<span><b>{n_cards}</b> cards</span>"
+            f"<span>{card_count_label}</span>"
             f"<span>MV <b>{total_mv:.1f}</b></span>"
             f"<span>bracket <b>{bracket}</b></span>"
             f"<span>pop <b>{_esc(pop)}</b></span>"
@@ -1777,7 +1787,9 @@ Scores are **relative to this pod**, not absolute EDH power ranks.
    recursion vs wipes/removal).
 4. Overall = weighted average of adjusted category scores (Weights drawer).
 
-Combo weight favors cheap, short packages. Database access is **read-only**.
+Combo weight favors cheap, short packages. Commanders in a combo do **not**
+count toward piece-count *n* (always available in the command zone), but their
+mana value still adds to total MV. Database access is **read-only**.
         """
     )
     st.caption("Full method notes live in `design-notes.md`.")

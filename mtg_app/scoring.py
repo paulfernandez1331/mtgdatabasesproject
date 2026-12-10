@@ -52,6 +52,25 @@ class DeckAnalysis:
     notes: list[str] = field(default_factory=list)
 
 
+def commander_oracle_id_set(
+    resolved: dict[str, dict[str, Any]], commanders: list[str]
+) -> set[str]:
+    """Oracle ids for commanders (partners/backgrounds + DFC face ids when present)."""
+    out: set[str] = set()
+    for cname in commanders or []:
+        doc = resolved.get(cname) or {}
+        oid = doc.get("oracle_id")
+        if oid:
+            out.add(str(oid))
+        for face in doc.get("card_faces") or []:
+            if not isinstance(face, dict):
+                continue
+            foid = face.get("oracle_id") or face.get("oracleId")
+            if foid:
+                out.add(str(foid))
+    return out
+
+
 def combo_piece_weight(
     n_cards: int,
     total_mv: float,
@@ -59,10 +78,16 @@ def combo_piece_weight(
     popularity: float = 0.0,
     bracket_tag: str | None = None,
 ) -> float:
-    """Weight one contained combo by compactness + cheapness."""
-    n = max(int(n_cards), 1)
+    """Weight one contained combo by compactness + cheapness.
+
+    ``n_cards`` is the *weighting* piece count: non-commander cards only.
+    Floor ``n_eff = max(n, 2)`` so a commander + 1 other card does not explode
+    to (2/1)^2.5 and cannot outrank a true 2-card non-commander package on
+    compactness alone (commander MV still lands in ``total_mv``).
+    """
+    n_eff = max(int(n_cards), 2)
     mv = max(float(total_mv), 0.0)
-    compact = (2.0 / n) ** 2.5
+    compact = (2.0 / n_eff) ** 2.5
     cheap = math.exp(-0.40 * mv)
     bracket = BRACKET_SCORE.get(str(bracket_tag or ""), 0.6)
     pop = 1.0 + math.log1p(max(popularity, 0.0))
@@ -331,6 +356,8 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                 combo_oids.append(oid)
     cmc_map = cmc_by_oracle_ids(combo_oids)
 
+    commander_oids = commander_oracle_id_set(resolved, deck.commanders)
+
     combo_score = 0.0
     combo_names: list[str] = []
     combo_details: list[dict[str, Any]] = []
@@ -338,6 +365,7 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
         pieces = int(combo.get("pieceCount") or len(combo.get("cards") or []))
         piece_rows = []
         total_mv = 0.0
+        n_commander = 0
         missing_cmc = 0
         for c in combo.get("cards") or []:
             oid = c.get("oracleId")
@@ -348,7 +376,11 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                 mv_val = 3.0
             else:
                 mv_val = float(mv)
+            # Commander MV still counts even though the commander is excluded from n.
             total_mv += mv_val
+            is_cmd = bool(oid and str(oid) in commander_oids)
+            if is_cmd:
+                n_commander += 1
             doc = next(
                 (
                     resolved[n]
@@ -363,6 +395,7 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                     "name": cname,
                     "oracle_id": oid,
                     "cmc": mv_val,
+                    "is_commander": is_cmd,
                     "image": _img(uris, "small", "normal"),
                     "image_normal": _img(uris, "normal", "large", "small"),
                     "mana_cost": (doc or {}).get("mana_cost") or "",
@@ -371,9 +404,11 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                 }
             )
 
-        total_mv += 0.0  # missing already imputed per piece
+        # Weighting n = non-commander pieces; validity still used total pieces >= 2.
+        n_non_commander = max(pieces - n_commander, 0)
+        n_eff = max(n_non_commander, 2)
         w = combo_piece_weight(
-            pieces,
+            n_non_commander,
             total_mv,
             popularity=float(combo.get("popularity") or 0),
             bracket_tag=str(combo.get("bracketTag") or ""),
@@ -390,7 +425,12 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                 "cards": card_names,
                 "card_names": [p["name"] for p in piece_rows],
                 "card_rows": piece_rows,
-                "n_cards": pieces,
+                # n_cards = non-commander count used for weighting (before floor).
+                "n_cards": n_non_commander,
+                "n_pieces": pieces,
+                "n_commanders": n_commander,
+                "n_eff": n_eff,
+                "includes_commander": n_commander > 0,
                 "total_mv": total_mv,
                 "weight": w,
                 "contribution": w,
