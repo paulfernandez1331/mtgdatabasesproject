@@ -80,6 +80,14 @@ def _inject_css() -> None:
 }
 [data-testid="stHeader"] { background: transparent; }
 div[data-testid="stToolbar"] { display: none; }
+/* Keep Deck detail / ranking balanced on ultra-wide screens. */
+div.block-container,
+.stMain .block-container,
+[data-testid="stMain"] .block-container {
+  max-width: 1480px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
 
 .top-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
@@ -365,7 +373,7 @@ div[data-testid="stToolbar"] { display: none; }
   grid-template-columns: minmax(140px, 260px) minmax(0, 1fr);
   gap: 0.85rem 1.1rem;
   align-items: stretch;
-  max-width: min(1100px, 100%);
+  max-width: 100%;
   max-height: clamp(180px, 22vh, 240px);
   margin: 0 0 0.85rem;
   border: 1px solid var(--panel-border);
@@ -496,28 +504,23 @@ div[data-testid="stVegaLiteChart"] {
 .score-card .below { padding: 0.55rem 0.1rem 0.05rem; }
 
 /* Fixed-size contributor tile strip — never expand with column width. */
-.contrib-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(118px, 128px));
-  gap: 0.55rem 0.6rem;
+/* Single-row horizontal contributor strip (pre-exclusion aesthetic). */
+.contrib-strip-shell {
   position: relative;
-  justify-content: start;
-  max-height: min(34vh, 340px);
-  overflow: auto;
-  padding: 0.1rem 0.15rem 0.2rem 0;
-  scrollbar-gutter: stable;
+  margin: 0 0 0.15rem;
 }
 .contrib-tile {
+  --contrib-w: clamp(150px, 8.5vw, 160px);
   position: relative;
-  width: 100%;
-  max-width: 128px;
-  margin: 0 auto;
+  width: var(--contrib-w);
+  max-width: 160px;
+  flex: 0 0 var(--contrib-w);
 }
-.contrib-tile-spacer { min-height: 1px; }
 .contrib-card {
+  --contrib-w: clamp(150px, 8.5vw, 160px);
   position: relative;
-  width: 100%;
-  max-width: 128px;
+  width: var(--contrib-w);
+  max-width: 160px;
   border: 1px solid var(--panel-border);
   border-radius: 12px;
   background: linear-gradient(165deg, rgba(26, 34, 46, 0.96), rgba(15, 20, 28, 0.92));
@@ -533,28 +536,29 @@ div[data-testid="stVegaLiteChart"] {
 }
 .contrib-card .thumb-wrap {
   width: 100%;
-  height: 72px;
-  max-height: 72px;
+  aspect-ratio: 5 / 7;
+  height: auto;
+  max-height: none;
   overflow: hidden;
   background: #0B0F14;
 }
 .contrib-card img.contrib-thumb {
   width: 100%;
-  height: 72px;
-  max-height: 72px;
+  height: 100%;
   object-fit: cover;
+  object-position: center top;
   display: block;
   border: none;
   border-radius: 0;
 }
 .contrib-card .meta {
-  padding: 0.35rem 0.45rem 1.55rem;
+  padding: 0.32rem 0.45rem 0.28rem;
   min-width: 0;
-  min-height: 3.35rem;
+  min-height: 2.35rem;
   box-sizing: border-box;
 }
 .contrib-card .meta strong {
-  display: block; font-size: 0.74rem; line-height: 1.2; color: var(--ink);
+  display: block; font-size: 0.74rem; line-height: 1.15; color: var(--ink);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .contrib-card.excluded {
@@ -578,32 +582,77 @@ div[data-testid="stVegaLiteChart"] {
   border: 1px solid rgba(248, 113, 113, 0.55);
   pointer-events: none;
 }
-/* Pack contributor columns to fixed tile width (do not stretch across the page). */
-div[data-testid="stHorizontalBlock"]:has(.contrib-tile) {
-  gap: 0.5rem !important;
+/* Horizontal nowrap scroller for the Streamlit strip container. */
+div[class*="st-key-contrib_strip_"] {
+  position: relative !important;
+  margin: 0 0 0.2rem !important;
+}
+div[class*="st-key-contrib_strip_"]::before,
+div[class*="st-key-contrib_strip_"]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 10px;
+  width: 32px;
+  z-index: 5;
+  pointer-events: none;
+}
+div[class*="st-key-contrib_strip_"]::before {
+  left: 0;
+  background: linear-gradient(90deg, rgba(11, 15, 20, 0.92), transparent);
+}
+div[class*="st-key-contrib_strip_"]::after {
+  right: 0;
+  background: linear-gradient(270deg, rgba(11, 15, 20, 0.92), transparent);
+}
+div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"],
+div[class*="st-key-contrib_strip_"][data-testid="stHorizontalBlock"] {
+  flex-wrap: nowrap !important;
   justify-content: flex-start !important;
-  flex-wrap: wrap !important;
-  row-gap: 0.35rem !important;
+  align-items: flex-start !important;
+  gap: 0.7rem !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  padding: 0.08rem 0.3rem 0.55rem !important;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) rgba(15, 20, 28, 0.65);
 }
-div[data-testid="stHorizontalBlock"]:has(.contrib-tile) > div[data-testid="stColumn"] {
-  flex: 0 0 128px !important;
-  width: 128px !important;
-  min-width: 128px !important;
-  max-width: 128px !important;
+div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"]::-webkit-scrollbar,
+div[class*="st-key-contrib_strip_"][data-testid="stHorizontalBlock"]::-webkit-scrollbar {
+  height: 8px;
 }
-div[data-testid="stColumn"]:has(.contrib-tile) div[data-testid="stVerticalBlock"] {
-  gap: 0 !important;
+div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"]::-webkit-scrollbar-track,
+div[class*="st-key-contrib_strip_"][data-testid="stHorizontalBlock"]::-webkit-scrollbar-track {
+  background: rgba(15, 20, 28, 0.65);
+  border-radius: 999px;
 }
-div[data-testid="stColumn"]:has(.contrib-tile) div[data-testid="stElementContainer"] {
+div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"]::-webkit-scrollbar-thumb,
+div[class*="st-key-contrib_strip_"][data-testid="stHorizontalBlock"]::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 999px;
+}
+div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"] > div,
+div[class*="st-key-contrib_strip_"][data-testid="stHorizontalBlock"] > div {
+  flex: 0 0 auto !important;
+  width: clamp(150px, 8.5vw, 160px) !important;
+  min-width: 150px !important;
+  max-width: 160px !important;
+  scroll-snap-align: start;
+}
+div[class*="st-key-contrib_strip_"] div[data-testid="stVerticalBlock"] {
+  gap: 0.12rem !important;
+}
+div[class*="st-key-contrib_strip_"] div[data-testid="stElementContainer"] {
   margin: 0 !important;
 }
-/* Compact Exclude/Restore pill overlaid on the tile meta — fixed footprint. */
+/* Compact Exclude/Restore pill under each tile — fixed footprint, no layout shift. */
 div[class*="st-key-excl_"] {
   display: flex !important;
   justify-content: center;
-  width: 128px !important;
-  max-width: 128px !important;
-  margin: -1.45rem 0 0.2rem !important;
+  width: 100% !important;
+  max-width: 160px !important;
+  margin: 0.05rem 0 0 !important;
   position: relative;
   z-index: 6;
 }
@@ -612,15 +661,15 @@ div[class*="st-key-excl_"] [data-testid="stButton"] {
   width: auto !important;
 }
 div[class*="st-key-excl_"] button {
-  font-size: 0.6rem !important;
+  font-size: 0.62rem !important;
   font-weight: 800 !important;
   letter-spacing: 0.03em !important;
   text-transform: uppercase !important;
-  min-height: 1.25rem !important;
-  height: 1.25rem !important;
-  min-width: 4.2rem !important;
-  max-width: 112px !important;
-  padding: 0 0.4rem !important;
+  min-height: 1.3rem !important;
+  height: 1.3rem !important;
+  min-width: 4.4rem !important;
+  max-width: 140px !important;
+  padding: 0 0.5rem !important;
   border-radius: 999px !important;
   line-height: 1 !important;
   background: rgba(11, 15, 20, 0.92) !important;
@@ -858,75 +907,79 @@ def _card_tip_markup(card: dict) -> str:
     )
 
 
-_CONTRIB_TILE_COLS = 8
+_CONTRIB_TILE_WIDTH_PX = 160
 
 
 def _render_card_exclusions(
     rows: list[dict], *, deck_key: str, category: str
 ) -> None:
-    """Fixed 128px contributor tiles with compact Exclude/Restore under each name."""
+    """Single-row horizontal scrolling strip of contributor tiles + Exclude/Restore."""
     if not rows:
         return
-    # Capped scroll host keeps pills + tiles above the fold at 1080p/1440p.
-    with st.container(height=400, border=False, gap="small"):
-        for start in range(0, len(rows), _CONTRIB_TILE_COLS):
-            chunk = rows[start : start + _CONTRIB_TILE_COLS]
-            cols = st.columns(len(chunk), gap="small")
-            for col, row in zip(cols, chunk):
-                with col:
-                    oid = str(row.get("oracle_id") or "")
-                    excluded = bool(row.get("excluded"))
-                    st.html(
-                        f'<div class="contrib-tile">{_contrib_card_html(row)}</div>'
-                    )
-                    if not oid:
-                        continue
-                    st.button(
-                        "Restore" if excluded else "Exclude",
-                        key=f"excl_{deck_key}_{category}_{oid}",
-                        type="tertiary",
-                        width="content",
-                        on_click=_toggle_exclusion,
-                        args=(deck_key, category, oid),
-                        help=(
-                            "Restore this card to the category signal"
-                            if excluded
-                            else "Exclude this card from this category only"
-                        ),
-                    )
+    # Native horizontal container (wrap=False) + CSS overflow-x. Each tile is a
+    # fixed-width vertical stack so Exclude stays a stable st.button on_click.
+    strip_key = f"contrib_strip_{deck_key}_{category}"
+    with st.container(
+        horizontal=True,
+        wrap=False,
+        gap="small",
+        key=strip_key,
+    ):
+        for row in rows:
+            oid = str(row.get("oracle_id") or "")
+            excluded = bool(row.get("excluded"))
+            with st.container(width=_CONTRIB_TILE_WIDTH_PX, gap="small"):
+                st.html(
+                    f'<div class="contrib-tile">{_contrib_card_html(row)}</div>'
+                )
+                if not oid:
+                    continue
+                st.button(
+                    "Restore" if excluded else "Exclude",
+                    key=f"excl_{deck_key}_{category}_{oid}",
+                    type="tertiary",
+                    width="content",
+                    on_click=_toggle_exclusion,
+                    args=(deck_key, category, oid),
+                    help=(
+                        "Restore this card to the category signal"
+                        if excluded
+                        else "Exclude this card from this category only"
+                    ),
+                )
 
 
 def _render_combo_exclusions(combos: list[dict], *, deck_key: str) -> None:
     """Compact combo list with a fixed-footprint Exclude/Restore under each row."""
     if not combos:
         return
-    with st.container(height=400, border=False, gap="small"):
-        for combo in combos:
-            vid = str(combo.get("variant_id") or "")
-            excluded = bool(combo.get("excluded"))
-            st.html(_combo_row_html(combo))
-            if not vid:
-                continue
-            st.button(
-                "Restore" if excluded else "Exclude",
-                key=f"excl_{deck_key}_combo_{vid}",
-                type="tertiary",
-                width="content",
-                on_click=_toggle_exclusion,
-                args=(deck_key, "combo", vid),
-                help=(
-                    "Restore this combo to Combo potential"
-                    if excluded
-                    else "Exclude this combo from Combo potential"
-                ),
-            )
+    for combo in combos:
+        vid = str(combo.get("variant_id") or "")
+        excluded = bool(combo.get("excluded"))
+        st.html(_combo_row_html(combo))
+        if not vid:
+            continue
+        st.button(
+            "Restore" if excluded else "Exclude",
+            key=f"excl_{deck_key}_combo_{vid}",
+            type="tertiary",
+            width="content",
+            on_click=_toggle_exclusion,
+            args=(deck_key, "combo", vid),
+            help=(
+                "Restore this combo to Combo potential"
+                if excluded
+                else "Exclude this combo from Combo potential"
+            ),
+        )
 
 
 def _contrib_card_html(row: dict) -> str:
     tags = ", ".join(row.get("tags") or []) or "—"
     qty = row.get("qty") or 1
     qty_bit = f" ×{qty}" if qty > 1 else ""
-    img = _esc(row.get("image") or "")
+    # Prefer full card art (normal) so thumbs keep MTG card aspect ratio.
+    img = _esc(row.get("image_normal") or row.get("image") or "")
     name = _esc(row.get("name") or "")
     excluded = bool(row.get("excluded"))
     cls = "contrib-card excluded" if excluded else "contrib-card"
@@ -940,7 +993,7 @@ def _contrib_card_html(row: dict) -> str:
     )
     img_block = (
         f'<div class="thumb-wrap"><img class="contrib-thumb" src="{img}" alt="{name}" '
-        f'width="128" height="72" loading="lazy"/></div>'
+        f'loading="lazy"/></div>'
         if img
         else '<div class="thumb-wrap"></div>'
     )
@@ -956,10 +1009,10 @@ def _contrib_card_html(row: dict) -> str:
 
 
 def _contrib_rows_html(rows: list[dict]) -> str:
-    bits = ['<div class="contrib-grid">']
+    bits = ['<div class="contrib-strip-shell"><div class="contrib-strip-track">']
     for row in rows:
         bits.append(f'<div class="contrib-tile">{_contrib_card_html(row)}</div>')
-    bits.append("</div>")
+    bits.append("</div></div>")
     return "".join(bits)
 
 
