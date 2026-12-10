@@ -22,13 +22,15 @@ Tagger metadata: `_id`/`id`, `label`, `slug`, `type` (mostly `oracle`), `descrip
 
 **App use:** documentation / future enrichment; live scoring primarily uses denormalized `tag_slug` on `taggings`.
 
-## `variants` (~120,989)
+## `variants` (~132,686 as of 2026-12-10 refresh)
 
 Combo variants: `_id`, `identity` (color string), `popularity`, `bracketTag` (`E/S/R/O/P/B/C`), `cards[{name, oracleId, id}]`, `produces[str]`.
 
+**Indexes:** `_id_`, `cards.oracleId_1`.
+
 Most combos are 3–4 cards. **App use:** `$setIsSubset` of piece `oracleId`s against a deck’s oracle set to score combo potential.
 
-**Snapshot caveat:** this collection is a frozen Spellbook export, not live. Combos involving cards added after the snapshot (or never ingested) will not appear even when the decklist resolves those cards in `cards`. Observed: `cards.id` spans ~1–8350 in-sample, but specific modern combos such as Spellbook `3519-8294` (Food Chain + Khan, Vengeful Heart) are absent (`_id` missing; Khan oracle/name unused in any variant).
+**Provenance:** Commander Spellbook bulk JSON (`json.commanderspellbook.com/variants.json`), status `OK` only, mapped to the fields above. Refresh via `scripts/refresh_variants.py` with `MONGODB_URI_WRITE` (never used by the app). Pre-refresh dump: `data/variants_backup_20261210.jsonl`.
 
 ## Linkage
 

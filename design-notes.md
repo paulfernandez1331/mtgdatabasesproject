@@ -63,7 +63,7 @@
 
 No database writes. URI from `MONGODB_URI` / Streamlit secrets only.
 
-**Combo coverage:** only variants present in Mongo can score. A live Spellbook page (e.g. Food Chain + Khan `3519-8294`) with every piece in the imported deck is still invisible if that `_id` / oracle pair is missing from `variants`. Import/resolution bugs are a separate class of failure (check unresolved names + commander inclusion first).
+**Combo coverage:** only variants present in Mongo can score. Snapshot refreshed 2026-12-10 from Spellbook bulk `variants.json` v7.6.1 via `scripts/refresh_variants.py` (write URI one-off; app stays on `MONGODB_URI`). Food Chain + Khan (`3519-8294`) is included after that refresh. Rollback: `scripts/restore_variants_from_backup.py --yes` from `data/variants_backup_20261210.jsonl`.
 
 ## Sample decks
 

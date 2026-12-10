@@ -23,3 +23,15 @@ package.json
 package-lock.json
 *.log
 .DS_Store
+data/
+scripts/refresh_variants_last_run.json
+_combo_counts_before.json
+_combo_counts_after.json
+_diag_*.py
+_diag_*.json
+_combo_counts_*.py
+_inspect_*.py
+_shot_*.py
+_verify_*.py
+_after_verify.py
+media_banners/

@@ -11,13 +11,28 @@ cd MTGDATABASESPROJECT
 
 Requires `MONGODB_URI` in `.env` (read-only). See `LAUNCH.md` for the dashboard redesign notes.
 
-## Combo detection limitation (Commander Spellbook snapshot)
+## Combo detection (Commander Spellbook snapshot)
 
-Combo potential is scored from the local Mongo **`variants`** collection (Commander Spellbook export), not a live Spellbook API.
+Combo potential is scored from Mongo **`variants`** (Commander Spellbook bulk export), not a live API call from the app.
 
 - Lookup is by Scryfall **`oracle_id`** containment (`$setIsSubset`), then Python filters (≥2 concrete cards, color-identity cover, meaningful `produces`).
-- **If a Spellbook combo is missing from `variants`, we cannot report it** — even when every card resolves in the deck.
-- Example (2026-12): Archidekt [Unshackled by Compassion](https://archidekt.com/decks/25018603/unshackled_by_compassion) includes **Food Chain** + **Khan, Vengeful Heart**, and Spellbook lists [3519-8294](https://commanderspellbook.com/combo/3519-8294/), but this DB has **no** variant `_id` `3519-8294`, **no** `cards.id` `8294`, and **zero** variants mentioning Khan. The pipeline still correctly reports the three fully contained variants that *are* in Mongo (Top/Citadel/Reservoir lines, etc.).
-- Refreshing/replacing the `variants` snapshot is an ops/data task (Mongo stays read-only from the app).
+- The Streamlit app uses **`MONGODB_URI` only** (read-only). Never point the app at the write URI.
+
+### Refreshing `variants`
+
+One-off script (not imported by the app):
+
+```bash
+# Preview counts only
+.\.venv\Scripts\python.exe scripts\refresh_variants.py --dry-run
+
+# Apply (Atlas free tier: dump backup locally first, then --apply-direct)
+.\.venv\Scripts\python.exe scripts\refresh_variants.py --apply-direct --bulk-file %TEMP%\spellbook_variants.json
+```
+
+- **Source:** `https://json.commanderspellbook.com/variants.json` (status `OK` only).
+- **Last refresh:** 2026-12-10 (Spellbook export timestamp `2026-12-10T22:17:18Z`, version `7.6.1`) → **132,686** docs (was 120,989). Upsert-only (old-only rows retained: 685).
+- **Local rollback dump:** `data/variants_backup_20261210.jsonl` (pre-refresh). Restore with `scripts/restore_variants_from_backup.py --yes` using `MONGODB_URI_WRITE`.
+- Atlas M0 could not keep an on-cluster `variants_backup_*` copy alongside staging (512 MB quota); the JSONL dump is the rollback source.
 
 See `schema-summary.md` and `design-notes.md` for collection details.
