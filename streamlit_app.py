@@ -189,6 +189,33 @@ div[data-testid="stToolbar"] { display: none; }
   border-color: color-mix(in srgb, var(--accent) 70%, #fff);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent), 0 18px 40px rgba(0,0,0,0.5);
 }
+.deck-banner-pill {
+  position: absolute; top: 0.55rem; right: 0.55rem; z-index: 4;
+  font-size: 0.68rem; font-weight: 800; letter-spacing: 0.06em;
+  text-transform: uppercase; padding: 0.22rem 0.55rem; border-radius: 999px;
+  color: #042F2E; background: var(--accent, #2DD4BF);
+  box-shadow: 0 6px 16px rgba(0,0,0,0.35);
+  pointer-events: none;
+}
+.deck-banner-hint {
+  position: absolute; left: 50%; bottom: 0.55rem; z-index: 4;
+  transform: translateX(-50%) translateY(4px);
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em;
+  color: #E8EEF6; background: rgba(11,15,20,0.72);
+  border: 1px solid rgba(148,163,184,0.28); border-radius: 999px;
+  padding: 0.22rem 0.7rem; opacity: 0;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  pointer-events: none; white-space: nowrap;
+}
+.deck-banner.clickable:hover .deck-banner-hint,
+[class*="st-key-rank_card_"]:hover .deck-banner.clickable .deck-banner-hint {
+  opacity: 1; transform: translateX(-50%) translateY(0);
+}
+/* Keyboard focus: ring the banner when the invisible overlay control is focused. */
+[class*="st-key-rank_card_"]:has([class*="st-key-banner_select_"] button:focus-visible) .deck-banner {
+  border-color: color-mix(in srgb, var(--accent) 80%, #fff);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 65%, transparent), 0 18px 40px rgba(0,0,0,0.5);
+}
 /* Ranking card: transparent overlay button over the banner art.
    Do not put HTML-looking tags in these comments — st.html style injection
    can truncate the block. Previously the overlay box matched the art but the
@@ -261,6 +288,56 @@ div[data-testid="stToolbar"] { display: none; }
   box-shadow: none !important;
   border: none !important;
   outline: none !important;
+}
+/* Underlined workspace tabs (Compare | Deck detail) — Streamlit 1.68 uses stButtonGroup. */
+[class*="st-key-workspace_tabs"] {
+  margin: 0.2rem 0 0.95rem !important;
+  padding: 0 !important;
+}
+[class*="st-key-workspace_tabs"] [data-testid="stButtonGroup"],
+[class*="st-key-workspace_seg"][data-testid="stElementContainer"] {
+  width: 100% !important;
+}
+[class*="st-key-workspace_tabs"] [role="radiogroup"],
+[class*="st-key-workspace_seg"] [role="radiogroup"] {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid rgba(36, 48, 65, 0.95) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  gap: 0.1rem !important;
+  justify-content: flex-start !important;
+  width: max-content !important;
+  max-width: 100% !important;
+}
+[class*="st-key-workspace_tabs"] [role="radio"],
+[class*="st-key-workspace_seg"] [role="radio"] {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: #94A3B8 !important;
+  font-weight: 650 !important;
+  font-size: 0.95rem !important;
+  padding: 0.45rem 0.9rem 0.62rem !important;
+  margin: 0 0 -1px 0 !important;
+  min-height: 0 !important;
+}
+[class*="st-key-workspace_tabs"] [role="radio"]:hover,
+[class*="st-key-workspace_seg"] [role="radio"]:hover {
+  color: #E8EEF6 !important;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+[class*="st-key-workspace_tabs"] [role="radio"][aria-checked="true"],
+[class*="st-key-workspace_seg"] [role="radio"][aria-checked="true"] {
+  color: #F8FAFC !important;
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 2px solid var(--accent, #2DD4BF) !important;
+  box-shadow: none !important;
 }
 /* When the rank card itself is hovered, keep the banner lift even if
    the pointer is over the invisible overlay button. */
@@ -1475,6 +1552,7 @@ def _deck_banner_html(
     detail: bool = False,
     selected: bool = False,
     compact: bool = False,
+    viewing: bool = False,
 ) -> str:
     arts = _commander_arts(d)
     art_urls = [a.get("art") or a.get("full") or "" for a in arts if a.get("art") or a.get("full")]
@@ -1491,6 +1569,14 @@ def _deck_banner_html(
     # Ranking banners are clickable (transparent button overlay); detail header is not.
     if compact and not detail:
         cls += " clickable"
+    viewing_html = (
+        '<div class="deck-banner-pill">Viewing</div>' if viewing else ""
+    )
+    hint_html = (
+        '<div class="deck-banner-hint">Click to view details</div>'
+        if compact and not detail
+        else ""
+    )
     if len(art_urls) >= 2:
         arts_html = f"""
 <div class="deck-banner-arts">
@@ -1516,6 +1602,8 @@ def _deck_banner_html(
   {arts_html}
   <div class="deck-banner-overlay"></div>
   <div class="deck-banner-accent"></div>
+  {viewing_html}
+  {hint_html}
   <div class="deck-banner-text">
     {rank_html}
     <div class="score">{d["overall"]:.0f}</div>
@@ -1580,17 +1668,46 @@ def _detail_header_html(d: dict, *, color: str, rank: int) -> str:
 """
 
 
+def _workspace_is_detail(value: object) -> bool:
+    """True when the workspace control is on the detail tab (stable internal value)."""
+    return str(value or "") not in ("", "Compare")
+
+
+def _detail_tab_label(pod: list[dict]) -> str:
+    idx = int(st.session_state.get("selected_deck_idx") or 0)
+    idx = max(0, min(idx, max(len(pod) - 1, 0)))
+    name = str((pod[idx].get("name") if pod else None) or "Deck")
+    if len(name) > 28:
+        name = name[:27] + "…"
+    return f"Deck detail: {name}"
+
+
+def _migrate_workspace_seg() -> None:
+    """Map legacy 'Deck detail' labels onto the stable internal value 'detail'."""
+    cur = st.session_state.get("workspace_seg")
+    if cur is None or cur == "Compare":
+        return
+    if cur == "detail":
+        return
+    # Old plain label, or a formatted "Deck detail: …" from earlier experiments.
+    if cur == "Deck detail" or str(cur).startswith("Deck detail"):
+        st.session_state.workspace_seg = "detail"
+
+
 def _select_deck(idx: int) -> None:
     """on_click callback — runs before widgets instantiate (safe for workspace_seg)."""
     st.session_state.selected_deck_idx = int(idx)
-    st.session_state.workspace_seg = "Deck detail"
+    st.session_state.workspace_seg = "detail"
     st.session_state.workspace = "Deck detail"
     st.session_state.detail_deck_pills = int(idx)
 
 
 def _on_workspace_change() -> None:
     # Keep legacy alias in sync for any readers.
-    st.session_state.workspace = st.session_state.get("workspace_seg", "Compare")
+    val = st.session_state.get("workspace_seg", "Compare")
+    st.session_state.workspace = (
+        "Deck detail" if _workspace_is_detail(val) else "Compare"
+    )
 
 
 def _vs_badges_html(d: dict, *, limit: int | None = 4) -> str:
@@ -1948,9 +2065,17 @@ def _analyze_pod(deck_inputs: list[dict]) -> None:
 
 def _render_leaderboard(pod: list[dict], colors: list[str]) -> None:
     st.markdown("##### :material/emoji_events: Pod ranking")
+    _migrate_workspace_seg()
+    # Clamp selection (default rank-1) before painting selected / Viewing states.
+    sel = int(st.session_state.get("selected_deck_idx") or 0)
+    sel = max(0, min(sel, len(pod) - 1))
+    st.session_state.selected_deck_idx = sel
+    on_detail = _workspace_is_detail(st.session_state.get("workspace_seg"))
+
     cols = st.columns(len(pod), gap="small")
     for idx, (col, d, color) in enumerate(zip(cols, pod, colors)):
-        selected = int(st.session_state.selected_deck_idx) == idx
+        selected = sel == idx
+        viewing = selected and on_detail
         with col:
             # Keyed container so CSS can overlay a transparent full-banner button.
             with st.container(key=f"rank_card_{idx}"):
@@ -1959,13 +2084,19 @@ def _render_leaderboard(pod: list[dict], colors: list[str]) -> None:
                     f"""
 <div class="score-card">
   {_deck_banner_html(
-      d, color=color, rank=idx + 1, detail=False, selected=selected, compact=True
+      d,
+      color=color,
+      rank=idx + 1,
+      detail=False,
+      selected=selected,
+      compact=True,
+      viewing=viewing,
   )}
   {below}
 </div>
 """
                 )
-                # Invisible hit-target over the banner art (same stable on_click path).
+                # Invisible hit-target over the whole banner (keyboard-focusable).
                 # No help= — tooltip wrappers collapse the real button height.
                 st.button(
                     f"Open {d.get('name') or 'deck'} detail",
@@ -1975,27 +2106,29 @@ def _render_leaderboard(pod: list[dict], colors: list[str]) -> None:
                     on_click=_select_deck,
                     args=(idx,),
                 )
-                # Visible control — same callback as the banner overlay.
-                st.button(
-                    "Selected" if selected else "Details",
-                    key=f"select_deck_{idx}",
-                    width="stretch",
-                    type="primary" if selected else "secondary",
-                    on_click=_select_deck,
-                    args=(idx,),
-                )
 
-    # Prominent tab bar attached to the content it controls (below banners).
-    workspace = st.segmented_control(
-        "Workspace",
-        options=["Compare", "Deck detail"],
-        key="workspace_seg",
-        label_visibility="collapsed",
-        required=True,
-        on_change=_on_workspace_change,
+    # Minimal underlined tabs — internal values stay Compare|detail; label shows deck.
+    detail_label = _detail_tab_label(pod)
+
+    def _format_workspace(opt: str) -> str:
+        return detail_label if opt == "detail" else "Compare"
+
+    with st.container(key="workspace_tabs"):
+        workspace = st.segmented_control(
+            "Workspace",
+            options=["Compare", "detail"],
+            format_func=_format_workspace,
+            key="workspace_seg",
+            label_visibility="collapsed",
+            required=True,
+            on_change=_on_workspace_change,
+            width="stretch",
+        )
+    # Never allow a cleared control to fall through to Deck detail.
+    resolved = workspace or st.session_state.get("workspace_seg") or "Compare"
+    st.session_state.workspace = (
+        "Deck detail" if _workspace_is_detail(resolved) else "Compare"
     )
-    # Never allow a cleared segmented control to fall through to Deck detail.
-    st.session_state.workspace = workspace or st.session_state.get("workspace") or "Compare"
 
 
 def _render_compare_panel(pod: list[dict], colors: list[str]) -> None:
@@ -2251,11 +2384,14 @@ def main() -> None:
 
     _render_leaderboard(pod, colors)
 
+    _migrate_workspace_seg()
     workspace = st.session_state.get("workspace_seg") or st.session_state.get(
         "workspace"
     ) or "Compare"
-    st.session_state.workspace = workspace
-    if workspace == "Deck detail":
+    st.session_state.workspace = (
+        "Deck detail" if _workspace_is_detail(workspace) else "Compare"
+    )
+    if _workspace_is_detail(workspace):
         _render_detail_panel(pod, colors)
     else:
         _render_compare_panel(pod, colors)

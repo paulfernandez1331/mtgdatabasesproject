@@ -121,9 +121,14 @@ def rate_pod(page, *, expect_n: int | None = None) -> None:
     page.wait_for_timeout(800)
 
 
+def detail_tab(page):
+    """Deck detail tab — label includes deck name (e.g. 'Deck detail: Quick Draw')."""
+    return page.get_by_role("radio", name=re.compile(r"^Deck detail"))
+
+
 def open_compare(page) -> None:
     compare = page.get_by_role("radio", name="Compare")
-    detail = page.get_by_role("radio", name="Deck detail")
+    detail = detail_tab(page)
     if compare.count() and compare.first.get_attribute("aria-checked") != "true":
         compare.first.click()
         page.wait_for_timeout(900)
@@ -133,11 +138,19 @@ def open_compare(page) -> None:
 
 
 def assert_detail(page) -> None:
-    detail = page.get_by_role("radio", name="Deck detail")
+    detail = detail_tab(page)
     assert detail.count(), "Deck detail radio missing"
     assert detail.first.get_attribute("aria-checked") == "true", "not on Deck detail"
+    label = (detail.first.get_attribute("aria-label") or detail.first.inner_text() or "").strip()
+    assert re.search(r"^Deck detail:", label) or "Deck detail" in label, label
     assert page.locator(".detail-header").count() >= 1, "detail header missing"
+    assert page.locator(".deck-banner-pill").count() >= 1, "Viewing pill missing on active deck"
     assert not page_crashed(page), "page crashed after art click"
+
+
+def assert_no_details_buttons(page) -> None:
+    details = page.get_by_role("button", name=re.compile(r"^(Details|Selected)$"))
+    assert details.count() == 0, f"legacy Details/Selected buttons still present: {details.count()}"
 
 
 def button_box_ok(page, idx: int) -> dict:
@@ -227,6 +240,10 @@ def run_deck_count(page, n: int, *, shot_tag: str | None = None) -> None:
         print(f"  button_box[{i}]", info)
         assert info.get("ok"), f"button does not fill banner art for seat {i}: {info}"
 
+    assert_no_details_buttons(page)
+    # Rank-1 is selected by default (accent), even before any click.
+    assert page.locator(".deck-banner.clickable.selected").count() >= 1, "default selected banner missing"
+
     # From Compare: center click every rank card
     open_compare(page)
     for i in range(n):
@@ -282,31 +299,35 @@ def main() -> int:
         page.close()
 
         for w, h, tag in VIEWPORTS:
-            if tag == "1920":
-                continue
             page = browser.new_page(viewport={"width": w, "height": h})
             wait_app(page)
             try:
                 set_deck_count(page, 4)
                 rate_pod(page, expect_n=4)
+                assert_no_details_buttons(page)
                 for i in range(4):
                     info = button_box_ok(page, i)
                     assert info.get("ok"), info
                 open_compare(page)
+                # Hover affordance + hint
+                box = page.locator(".deck-banner.clickable").nth(1).bounding_box()
+                page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+                page.wait_for_timeout(350)
+                save(page, f"workspace-tabs-hover-{tag}.png")
                 click_banner_art(page, 1, "center")
                 assert_detail(page)
+                save(page, f"workspace-tabs-detail-{tag}.png")
+                # Tab switch back to Compare without Details buttons
                 open_compare(page)
-                click_banner_art(page, 2, "bot-right")
-                assert_detail(page)
-                open_compare(page)
-                box = page.locator(".deck-banner.clickable").nth(0).bounding_box()
-                page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-                page.wait_for_timeout(300)
-                save(page, f"banner-art-click-hover-{tag}.png")
+                page.wait_for_timeout(400)
+                assert page.get_by_role("radio", name="Compare").first.get_attribute(
+                    "aria-checked"
+                ) == "true"
+                save(page, f"workspace-tabs-compare-{tag}.png")
                 print(f"viewport {tag} OK")
             except Exception as exc:
                 print(f"FAIL viewport {tag}:", exc)
-                save(page, f"banner-art-click-FAIL-{tag}.png")
+                save(page, f"workspace-tabs-FAIL-{tag}.png")
                 failures += 1
             page.close()
 
@@ -315,7 +336,7 @@ def main() -> int:
     if failures:
         print(f"DONE with {failures} failure(s)")
         return 1
-    print("DONE all art-coordinate clicks passed")
+    print("DONE all art-coordinate clicks + workspace tabs passed")
     return 0
 
 
