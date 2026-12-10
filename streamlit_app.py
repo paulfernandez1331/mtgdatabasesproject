@@ -189,43 +189,78 @@ div[data-testid="stToolbar"] { display: none; }
   border-color: color-mix(in srgb, var(--accent) 70%, #fff);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent), 0 18px 40px rgba(0,0,0,0.5);
 }
-/* Ranking card: transparent button overlays the banner (same on_click as Details). */
+/* Ranking card: transparent overlay button over the banner art.
+   Do not put HTML-looking tags in these comments — st.html style injection
+   can truncate the block. Previously the overlay box matched the art but the
+   real button stayed ~21px tall, so center art clicks hit a dead wrapper. */
 [class*="st-key-rank_card_"] {
   position: relative !important;
 }
+/* Decorative banner must never steal hits from the overlay control. */
+[class*="st-key-rank_card_"] .score-card,
+[class*="st-key-rank_card_"] .deck-banner,
+[class*="st-key-rank_card_"] .deck-banner * {
+  pointer-events: none !important;
+}
 [class*="st-key-banner_select_"] {
   position: absolute !important;
-  top: 0; left: 0; right: 0;
-  z-index: 6;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  z-index: 30 !important;
   margin: 0 !important;
   padding: 0 !important;
-  aspect-ratio: 2.7 / 1;
+  aspect-ratio: 2.7 / 1 !important;
   height: auto !important;
+  min-height: 0 !important;
   max-height: none !important;
+  overflow: visible !important;
+  pointer-events: none !important;
 }
-[class*="st-key-banner_select_"] > div,
 [class*="st-key-banner_select_"] [data-testid="stButton"],
-[class*="st-key-banner_select_"] button {
+[class*="st-key-banner_select_"] [data-testid="stButton"] > div,
+[class*="st-key-banner_select_"] .stTooltipHoverTarget,
+[class*="st-key-banner_select_"] .stTooltipIcon,
+[class*="st-key-banner_select_"] .stButton {
+  position: absolute !important;
+  inset: 0 !important;
   width: 100% !important;
   height: 100% !important;
-  min-height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
   margin: 0 !important;
+  padding: 0 !important;
+  display: block !important;
+  max-width: none !important;
 }
+/* Force the real control to fill the overlay (not content-sized ~21–40px). */
 [class*="st-key-banner_select_"] button {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
   opacity: 0 !important;
   cursor: pointer !important;
   border: none !important;
   background: transparent !important;
   box-shadow: none !important;
   color: transparent !important;
+  pointer-events: auto !important;
+  z-index: 31 !important;
 }
 [class*="st-key-banner_select_"] button:hover,
 [class*="st-key-banner_select_"] button:focus,
-[class*="st-key-banner_select_"] button:active {
+[class*="st-key-banner_select_"] button:active,
+[class*="st-key-banner_select_"] button:focus-visible {
   opacity: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
   border: none !important;
+  outline: none !important;
 }
 /* When the rank card itself is hovered, keep the banner lift even if
    the pointer is over the invisible overlay button. */
@@ -1931,6 +1966,7 @@ def _render_leaderboard(pod: list[dict], colors: list[str]) -> None:
 """
                 )
                 # Invisible hit-target over the banner art (same stable on_click path).
+                # No help= — tooltip wrappers collapse the real button height.
                 st.button(
                     f"Open {d.get('name') or 'deck'} detail",
                     key=f"banner_select_{idx}",
@@ -1938,7 +1974,6 @@ def _render_leaderboard(pod: list[dict], colors: list[str]) -> None:
                     type="tertiary",
                     on_click=_select_deck,
                     args=(idx,),
-                    help=f"Open deck detail for {d.get('name') or 'this deck'}",
                 )
                 # Visible control — same callback as the banner overlay.
                 st.button(
