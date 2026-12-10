@@ -35,4 +35,24 @@ One-off script (not imported by the app):
 - **Local rollback dump:** `data/variants_backup_20261210.jsonl` (pre-refresh). Restore with `scripts/restore_variants_from_backup.py --yes` using `MONGODB_URI_WRITE`.
 - Atlas M0 could not keep an on-cluster `variants_backup_*` copy alongside staging (512 MB quota); the JSONL dump is the rollback source.
 
+### Refreshing `cards`
+
+One-off script (not imported by the app):
+
+```bash
+# Local JSONL backup (required before apply; verifies line count)
+.\.venv\Scripts\python.exe scripts\refresh_cards.py --backup-only
+
+# Preview insert/update counts only
+.\.venv\Scripts\python.exe scripts\refresh_cards.py --dry-run
+
+# Upsert from Scryfall oracle-cards bulk (no deletes; quota-checked)
+.\.venv\Scripts\python.exe scripts\refresh_cards.py --apply
+```
+
+- **Source:** Scryfall `oracle_cards` bulk (`https://api.scryfall.com/bulk-data`).
+- **Last refresh:** 2026-12-10 → **39,412** docs (was 39,287; +125 inserts, in-place updates for existing oracle ids).
+- **Local rollback dump:** `data/cards_backup_20261210.jsonl`. Restore with `scripts/restore_cards_from_backup.py --yes` using `MONGODB_URI_WRITE` (upsert-only; does not delete post-backup inserts).
+- Atlas M0: no on-cluster backup copy; script refuses apply without the verified local JSONL and stays under a soft data+index ceiling.
+
 See `schema-summary.md` and `design-notes.md` for collection details.

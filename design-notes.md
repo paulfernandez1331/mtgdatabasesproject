@@ -56,12 +56,14 @@
 
 | Collection | Role | Join keys |
 |---|---|---|
-| `cards` | Scryfall card docs | `oracle_id`, `name`, `cmc`, `image_uris` |
+| `cards` | Scryfall card docs (oracle-cards **snapshot**) | `oracle_id`, `name`, `cmc`, `image_uris` |
 | `taggings` | Scryfall Tagger links | `oracle_id`, `tag_slug` |
 | `tags` | Tag metadata | `_id` / `slug` |
 | `variants` | Combo variants (Spellbook **snapshot**) | `cards[].oracleId`, `produces`, `bracketTag`, `popularity` |
 
-No database writes. URI from `MONGODB_URI` / Streamlit secrets only.
+No database writes from the app. URI from `MONGODB_URI` / Streamlit secrets only.
+
+**Cards coverage:** refreshed 2026-12-10 from Scryfall `oracle_cards` bulk via `scripts/refresh_cards.py` (`MONGODB_URI_WRITE` one-off) → **39,412** oracle docs. Upsert-only (no deletes); existing docs keep their Mongo `_id`. Local rollback: `data/cards_backup_20261210.jsonl` via `scripts/restore_cards_from_backup.py --yes`. Closes the prior variants→cards gap (`Ring of Unity` / `27833a39-…`). Tagger `taggings`/`tags` were **not** refreshed in this pass.
 
 **Combo coverage:** only variants present in Mongo can score. Snapshot refreshed 2026-12-10 from Spellbook bulk `variants.json` v7.6.1 via `scripts/refresh_variants.py` (write URI one-off; app stays on `MONGODB_URI`). Food Chain + Khan (`3519-8294`) is included after that refresh. Rollback: `scripts/restore_variants_from_backup.py --yes` from `data/variants_backup_20261210.jsonl`.
 

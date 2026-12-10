@@ -2,13 +2,15 @@
 
 Read-only inspection via `MONGODB_URI`. Counts are approximate (`estimatedDocumentCount`).
 
-## `cards` (~39,287)
+## `cards` (~39,412 as of 2026-12-10 refresh)
 
-Scryfall card documents. Useful fields: `id`, `oracle_id`, `name`, `mana_cost`, `cmc`, `type_line`, `oracle_text`, `colors`, `color_identity`, `keywords`, `legalities`, `edhrec_rank`.
+Scryfall card documents (one per `oracle_id`). Useful fields: `id`, `oracle_id`, `name`, `mana_cost`, `cmc`, `type_line`, `oracle_text`, `colors`, `color_identity`, `keywords`, `legalities`, `edhrec_rank`. Mongo `_id` equals Scryfall `id`.
 
-**Indexes:** `_id`, `oracle_id`, `name`, text on `name`+`oracle_text`.
+**Indexes:** `_id_`, `oracle_id_1`, `name_1`, text `name_text_oracle_text_text` on `name`+`oracle_text`.
 
 **App use:** resolve decklist names → `oracle_id` for joining tags/combos.
+
+**Provenance:** Scryfall `oracle_cards` bulk (`api.scryfall.com/bulk-data`). Refresh via `scripts/refresh_cards.py` with `MONGODB_URI_WRITE` (never used by the app). Upsert-only; local pre-refresh dump `data/cards_backup_20261210.jsonl`; restore `scripts/restore_cards_from_backup.py`.
 
 ## `taggings` (~240,058)
 

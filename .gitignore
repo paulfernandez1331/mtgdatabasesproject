@@ -25,6 +25,8 @@ package-lock.json
 .DS_Store
 data/
 scripts/refresh_variants_last_run.json
+scripts/refresh_cards_last_run.json
+scripts/refresh_cards_last_dry_run.json
 _combo_counts_before.json
 _combo_counts_after.json
 _diag_*.py
