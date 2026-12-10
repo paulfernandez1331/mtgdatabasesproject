@@ -879,7 +879,7 @@ PRESSURE_WHY = {
     "protection": "Boosted by opponents’ combo density",
     "silence_flash": "Boosted by opponents’ combo density",
     "recursion": "Boosted by opponents’ wipes / removal",
-    "stax": "Boosted by opponents’ ramp",
+    "stax": "Boosted by opponents’ combo density",
 }
 
 
@@ -1562,7 +1562,9 @@ Scores are **relative to this pod**, not absolute EDH power ranks.
 
 1. Each deck gets a **raw signal** per category from tags / combo variants.
 2. Category score = **share of the pod leader** (`100 × raw / leader`).
-3. Opponent pressure multiplies categories by **0.75–1.25** based on what others bring.
+3. Opponent pressure multiplies categories by **0.75–1.25** based on what others bring
+   (wipes vs go-wide; interaction / silence / protection / **stax vs combo**;
+   recursion vs wipes/removal).
 4. Overall = weighted average of adjusted category scores (Weights drawer).
 
 Combo weight favors cheap, short packages. Database access is **read-only**.

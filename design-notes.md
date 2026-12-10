@@ -103,7 +103,7 @@ Cheap 2-card combos (e.g. Thassa’s Oracle + Demonic Consultation, MV≈3) domi
 
 ### Opponent pressure
 
-After share-of-leader scores, multiply selected categories by a **0.75–1.25** factor from mean opponent strengths (e.g. wipes up vs go-wide; interaction/silence/protection up vs combo; recursion up vs wipes/removal; stax up vs ramp). Shown as **vs this pod** badges. No win probabilities or head-to-head matrices.
+After share-of-leader scores, multiply selected categories by a **0.75–1.25** factor from mean opponent strengths (e.g. wipes up vs go-wide; interaction/silence/protection up vs combo; recursion up vs wipes/removal; **stax up vs combo only**). Shown as **vs this pod** badges. No win probabilities or head-to-head matrices.
 
 ### Overall
 

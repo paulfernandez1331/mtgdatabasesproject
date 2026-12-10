@@ -463,7 +463,6 @@ def opponent_multipliers(
         combo = opp_avg("combo")
         wipes = opp_avg("board_wipes")
         removal = opp_avg("removal")
-        ramp = opp_avg("ramp")
 
         mult = {c: 1.0 for c in CATEGORY_ORDER}
         mult["board_wipes"] = _clamp(1.0 + 0.25 * go_wide, MULT_LO, MULT_HI)
@@ -472,7 +471,8 @@ def opponent_multipliers(
         mult["protection"] = _clamp(1.0 + 0.20 * combo, MULT_LO, MULT_HI)
         mult["silence_flash"] = _clamp(1.0 + 0.25 * combo, MULT_LO, MULT_HI)
         mult["recursion"] = _clamp(1.0 + 0.20 * wipes + 0.15 * removal, MULT_LO, MULT_HI)
-        mult["stax"] = _clamp(1.0 + 0.25 * ramp, MULT_LO, MULT_HI)
+        # Stax is only valuable vs combo — no ramp (or other) contribution.
+        mult["stax"] = _clamp(1.0 + 0.25 * combo, MULT_LO, MULT_HI)
         out.append(mult)
     return out
 
