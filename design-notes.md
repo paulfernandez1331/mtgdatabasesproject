@@ -123,9 +123,14 @@ After share-of-leader scores, multiply selected categories by a **0.75–1.25** 
 
 Weighted average of adjusted category scores; sidebar sliders (0–2, default 1) with reset.
 
+### Card image quality
+
+Contributor tiles / combo thumbs / hover tips use Scryfall **normal** (≈488×680) with **large** (≈672×936) via `srcset` `1x`/`2x` (primary `src` prefers large on retina tiles). DFC fronts come from `card_faces[0].image_uris`. CSS uses integer breakpoint sizes (152/160/168 × 5:7), `object-fit: cover`, ~4.75% corner radius, no hover `scale()` on art. Leaderboard banners stay on `art_crop` (illustration plane).
+
 ## Tradeoffs
 
 - Share-of-leader is intuitive but makes a weak second-place look like “80” even if absolute gap is small.
 - Tag maps are incomplete; stax/silence rely on imperfect Tagger coverage.
 - Opponent multipliers are heuristic and bounded so they nudge, not rewrite, rankings.
 - Combo MV join depends on `cards` having those oracle ids; missing cmc is imputed.
+- Scryfall JPEG large still shows mild compression when a 160px tile is viewed at 2×; PNG would be sharper but much heavier.

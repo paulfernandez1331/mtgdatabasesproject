@@ -104,6 +104,12 @@ def measure_layout(page) -> dict:
           const widths = cards.map(c => c.getBoundingClientRect().width);
           const tops = cards.map(c => c.getBoundingClientRect().top);
           const bottoms = cards.map(c => c.getBoundingClientRect().bottom);
+          const sample = imgs[0];
+          const sampleSrc = sample ? sample.getAttribute('src') : null;
+          const sampleCurrent = sample ? (sample.currentSrc || sample.src) : null;
+          const sampleSrcset = sample ? sample.getAttribute('srcset') : null;
+          const sampleNatW = sample ? sample.naturalWidth : 0;
+          const fracW = widths.length ? widths.filter(w => Math.abs(w - Math.round(w)) > 0.05).length : 0;
           let strip = null;
           const seed = document.querySelector('.contrib-tile, .contrib-card');
           let node = seed;
@@ -156,6 +162,11 @@ def measure_layout(page) -> dict:
             stripH: stripBox ? stripBox.height : null,
             stripOverflowX: stripStyle ? stripStyle.overflowX : null,
             stripBottom: stripBox ? stripBox.bottom : null,
+            sampleSrc,
+            sampleCurrent,
+            sampleSrcset,
+            sampleNatW,
+            fractionalWidths: fracW,
           };
         }"""
     )
@@ -217,6 +228,26 @@ def assert_strip_bounds(page, tag: str) -> None:
     assert m["stripH"] is not None and m["stripH"] <= MAX_STRIP_H
     assert m["stripOverflowX"] in ("auto", "scroll")
     assert m["stripBottom"] is not None and m["stripBottom"] <= m["vh"] + 2
+    # Image quality: density srcset with large@2x; primary src may be large
+    # (prefer_2x_src) while srcset still lists normal 1x.
+    assert m["sampleSrcset"] and "/large/" in m["sampleSrcset"] and "2x" in m["sampleSrcset"], (
+        f"{tag}: expected large@2x srcset, got {m['sampleSrcset']!r}"
+    )
+    assert m["sampleSrcset"] and "/normal/" in m["sampleSrcset"] and "1x" in m["sampleSrcset"], (
+        f"{tag}: expected normal@1x in srcset, got {m['sampleSrcset']!r}"
+    )
+    current = m.get("sampleCurrent") or m.get("sampleSrc") or ""
+    assert "/normal/" in current or "/large/" in current, (
+        f"{tag}: unexpected currentSrc {current!r}"
+    )
+    # Density-descriptor images report naturalWidth / density in Chromium
+    # (large 672 @2x → ~336). Still far above legacy small (~146).
+    assert m["sampleNatW"] >= 280, (
+        f"{tag}: naturalWidth {m['sampleNatW']} too small (want normal/large)"
+    )
+    assert m["fractionalWidths"] == 0, (
+        f"{tag}: {m['fractionalWidths']} tiles have fractional CSS widths"
+    )
 
 
 def main() -> int:

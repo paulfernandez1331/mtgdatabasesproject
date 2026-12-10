@@ -14,6 +14,7 @@ from mtg_app.scoring import (
     analyze_deck,
     freeze_exclusions,
     relative_pod_scores,
+    scryfall_size_url,
 )
 
 st.set_page_config(
@@ -182,11 +183,12 @@ div[data-testid="stToolbar"] { display: none; }
   box-shadow: 0 20px 44px rgba(0, 0, 0, 0.55), 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
   border-color: color-mix(in srgb, var(--accent) 55%, #243041);
 }
+/* Avoid scale() on banner art — it blurs Scryfall crops under overflow. */
 .deck-banner.clickable:hover .deck-banner-arts .deck-banner-art {
-  transform: scale(1.04);
+  filter: brightness(1.05) saturate(1.04);
 }
 .deck-banner-arts .deck-banner-art {
-  transition: transform 0.28s ease;
+  transition: filter 0.28s ease;
 }
 .deck-banner.selected {
   border-color: color-mix(in srgb, var(--accent) 70%, #fff);
@@ -350,7 +352,7 @@ div[data-testid="stToolbar"] { display: none; }
   border-color: color-mix(in srgb, var(--accent) 55%, #243041);
 }
 [class*="st-key-rank_card_"]:hover .deck-banner.clickable .deck-banner-arts .deck-banner-art {
-  transform: scale(1.04);
+  filter: brightness(1.05) saturate(1.04);
 }
 .deck-banner.detail { aspect-ratio: 21 / 9; margin-bottom: 0.75rem; }
 .deck-banner.compact { aspect-ratio: 2.7 / 1; }
@@ -522,47 +524,66 @@ div[class*="st-key-detail_bars_"] [data-testid="stEChartsChart"] > div {
   position: relative;
   margin: 0 0 0.15rem;
 }
+/* Integer tile widths (no clamp(vw) fractional pixels → less shimmer/ringing). */
 .contrib-tile {
-  --contrib-w: clamp(150px, 8.5vw, 168px);
+  --contrib-w: 160px;
   position: relative;
   width: var(--contrib-w);
-  max-width: 168px;
+  max-width: var(--contrib-w);
   flex: 0 0 var(--contrib-w);
 }
 .contrib-card {
-  --contrib-w: clamp(150px, 8.5vw, 168px);
+  --contrib-w: 160px;
   position: relative;
   width: var(--contrib-w);
-  max-width: 168px;
+  max-width: var(--contrib-w);
   border: 1px solid var(--panel-border);
-  border-radius: 12px;
+  /* ~4.75% of card short side ≈ MTG corner radius */
+  border-radius: 7.6px;
   background: linear-gradient(165deg, rgba(26, 34, 46, 0.96), rgba(15, 20, 28, 0.92));
   overflow: hidden;
   cursor: default;
-  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease,
+  transition: border-color 0.18s ease, box-shadow 0.18s ease,
     opacity 0.18s ease, filter 0.18s ease;
+  transform: translateZ(0);
+  backface-visibility: hidden;
 }
 .contrib-card:hover {
-  transform: translateY(-2px);
   border-color: rgba(45, 212, 191, 0.45);
   box-shadow: 0 12px 28px rgba(0,0,0,0.35);
 }
 .contrib-card .thumb-wrap {
-  width: 100%;
+  width: 160px;
+  height: 224px;
   aspect-ratio: 5 / 7;
-  height: auto;
-  max-height: none;
   overflow: hidden;
-  background: #0B0F14;
+  background:
+    linear-gradient(160deg, rgba(30, 39, 52, 0.95), rgba(11, 15, 20, 0.98));
+  border-radius: 7.6px 7.6px 0 0;
 }
 .contrib-card img.contrib-thumb {
-  width: 100%;
-  height: 100%;
+  width: 160px;
+  height: 224px;
   object-fit: cover;
   object-position: center top;
   display: block;
   border: none;
   border-radius: 0;
+  image-rendering: auto;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+@media (max-width: 1400px) {
+  .contrib-tile, .contrib-card { --contrib-w: 152px; width: 152px; max-width: 152px; }
+  .contrib-card .thumb-wrap, .contrib-card img.contrib-thumb { width: 152px; height: 213px; }
+  .contrib-card, .contrib-card .thumb-wrap { border-radius: 7.2px; }
+  .contrib-card .thumb-wrap { border-radius: 7.2px 7.2px 0 0; }
+}
+@media (min-width: 2200px) {
+  .contrib-tile, .contrib-card { --contrib-w: 168px; width: 168px; max-width: 168px; }
+  .contrib-card .thumb-wrap, .contrib-card img.contrib-thumb { width: 168px; height: 235px; }
+  .contrib-card { border-radius: 8px; }
+  .contrib-card .thumb-wrap { border-radius: 8px 8px 0 0; }
 }
 .contrib-card .meta {
   padding: 0.32rem 0.45rem 0.28rem;
@@ -644,10 +665,20 @@ div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"] [data-t
 }
 div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"] > div {
   flex: 0 0 auto !important;
-  width: clamp(150px, 8.5vw, 168px) !important;
-  min-width: 150px !important;
-  max-width: 168px !important;
+  width: 160px !important;
+  min-width: 160px !important;
+  max-width: 160px !important;
   scroll-snap-align: start;
+}
+@media (max-width: 1400px) {
+  div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"] > div {
+    width: 152px !important; min-width: 152px !important; max-width: 152px !important;
+  }
+}
+@media (min-width: 2200px) {
+  div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"] > div {
+    width: 168px !important; min-width: 168px !important; max-width: 168px !important;
+  }
 }
 div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"] div[data-testid="stVerticalBlock"] {
   gap: 0.12rem !important;
@@ -664,6 +695,9 @@ div[class*="st-key-contrib_section"] div[class*="st-key-excl_"] {
   margin: 0.05rem 0 0 !important;
   position: relative;
   z-index: 6;
+}
+div[class*="st-key-contrib_section"] div[class*="st-key-excl_"]:not([class*="_combo_"]) {
+  max-width: 160px !important;
 }
 div[class*="st-key-contrib_section"] div[class*="st-key-excl_"] [data-testid="stButton"] {
   margin: 0 !important;
@@ -760,18 +794,23 @@ div[class*="st-key-contrib_section"] div[class*="st-key-excl_"] button {
   position: relative;
   width: 52px; height: 72px;
   flex: 0 0 52px;
-  border-radius: 6px;
+  /* ~4.75% MTG corner radius on the short side */
+  border-radius: 2.5px;
   overflow: hidden;
   border: 1px solid rgba(51, 65, 85, 0.9);
-  background: #0B0F14;
+  background: linear-gradient(160deg, #1E2734, #0B0F14);
   cursor: default;
+  transform: translateZ(0);
 }
 .combo-thumb img {
   width: 52px; height: 72px;
   object-fit: cover; object-position: center top;
   display: block;
-  /* Scryfall "small" is ~146×204 — never stretch past that. */
   max-width: 52px; max-height: 72px;
+  image-rendering: auto;
+  border-radius: 0;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
 @media (max-width: 1100px) {
   .combo-list { max-height: min(44vh, 420px); }
@@ -793,8 +832,15 @@ div[class*="st-key-contrib_section"] div[class*="st-key-excl_"] button {
 }
 .card-tip.is-visible { display: flex; gap: 0.75rem; align-items: flex-start; }
 .card-tip img {
-  width: 168px; max-width: 42%; height: auto; border-radius: 10px;
-  border: 1px solid #334155; flex-shrink: 0; background: #0B0F14;
+  width: 168px; max-width: 42%; height: auto;
+  aspect-ratio: 5 / 7;
+  /* ~4.75% of 168px short side */
+  border-radius: 8px;
+  border: 1px solid #334155; flex-shrink: 0;
+  background: linear-gradient(160deg, #1E2734, #0B0F14);
+  image-rendering: auto;
+  object-fit: cover;
+  object-position: center top;
 }
 .card-tip .tip-body { min-width: 0; flex: 1; }
 .card-tip .tip-name {
@@ -890,19 +936,62 @@ def _esc(text: object) -> str:
     )
 
 
+def _scryfall_img_tag(
+    *,
+    src: str,
+    src_2x: str = "",
+    alt: str,
+    width: int,
+    height: int,
+    css_class: str = "",
+    prefer_2x_src: bool = False,
+) -> str:
+    """Lazy card image with optional retina srcset and integer dimensions.
+
+    When prefer_2x_src is set, ``src`` is the 1× URL and the element ``src``
+    attribute uses the 2× URL as a crisp fallback before srcset applies.
+    """
+    if not src:
+        return (
+            f'<div class="{css_class} img-fallback" style="width:{width}px;height:{height}px;'
+            f'background:linear-gradient(160deg,#1E2734,#0B0F14);border-radius:7px;"'
+            f' aria-hidden="true"></div>'
+        )
+    two_x = src_2x or scryfall_size_url(src, "large")
+    srcset = ""
+    if two_x and two_x != src:
+        srcset = f' srcset="{_esc(src)} 1x, {_esc(two_x)} 2x"'
+    # Crisp primary for retina tiles: large as src, density srcset still serves 1×.
+    primary = two_x if (prefer_2x_src and two_x) else src
+    cls = f' class="{css_class}"' if css_class else ""
+    return (
+        f'<img{cls} src="{_esc(primary)}"{srcset} alt="{alt}" '
+        f'width="{width}" height="{height}" loading="lazy" decoding="async"/>'
+    )
+
+
 def _card_tip_markup(card: dict) -> str:
     name = _esc(card.get("name") or "Unknown")
     cost = _esc(card.get("mana_cost") or "—")
     type_line = _esc(card.get("type_line") or "—")
     oracle = _esc(card.get("oracle_text") or "No oracle text.")
-    img = _esc(card.get("image_normal") or card.get("image") or "")
-    img_tag = (
-        f'<img src="{img}" alt="{name}"/>'
-        if img
-        else (
-            '<div style="width:168px;height:234px;background:#151B24;'
-            'border-radius:10px;"></div>'
-        )
+    # Prefer large for crisp hover popup; fall back to normal / derived large.
+    raw = str(
+        card.get("image_large")
+        or card.get("image_normal")
+        or card.get("image")
+        or ""
+    )
+    img = (
+        str(card.get("image_large") or "")
+        or scryfall_size_url(raw, "large")
+        or raw
+    )
+    img_tag = _scryfall_img_tag(
+        src=img,
+        alt=name,
+        width=168,
+        height=234,
     )
     return (
         f'<div class="card-tip" role="tooltip">'
@@ -916,7 +1005,7 @@ def _card_tip_markup(card: dict) -> str:
     )
 
 
-_CONTRIB_TILE_WIDTH_PX = 168
+_CONTRIB_TILE_WIDTH_PX = 160
 
 
 def _render_card_exclusions(
@@ -987,8 +1076,14 @@ def _contrib_card_html(row: dict) -> str:
     tags = ", ".join(row.get("tags") or []) or "—"
     qty = row.get("qty") or 1
     qty_bit = f" ×{qty}" if qty > 1 else ""
-    # Prefer full card art (normal) so thumbs keep MTG card aspect ratio.
-    img = _esc(row.get("image_normal") or row.get("image") or "")
+    # Scryfall normal (~488×680) for 1x; large (~672×936) for retina srcset.
+    raw = str(row.get("image_normal") or row.get("image") or "")
+    normal = scryfall_size_url(raw, "normal") or raw
+    large = (
+        str(row.get("image_large") or "")
+        or scryfall_size_url(normal, "large")
+        or normal
+    )
     name = _esc(row.get("name") or "")
     excluded = bool(row.get("excluded"))
     cls = "contrib-card excluded" if excluded else "contrib-card"
@@ -1000,12 +1095,17 @@ def _contrib_card_html(row: dict) -> str:
         if excluded
         else f"+{row.get('contribution', 1):.0f}"
     )
-    img_block = (
-        f'<div class="thumb-wrap"><img class="contrib-thumb" src="{img}" alt="{name}" '
-        f'loading="lazy"/></div>'
-        if img
-        else '<div class="thumb-wrap"></div>'
+    # Integer display size matching default CSS breakpoint (160×224 = 5:7).
+    img_tag = _scryfall_img_tag(
+        src=normal,
+        src_2x=large,
+        alt=name,
+        width=160,
+        height=224,
+        css_class="contrib-thumb",
+        prefer_2x_src=True,
     )
+    img_block = f'<div class="thumb-wrap">{img_tag}</div>'
     return (
         f'<div class="{cls}" data-card-hover="1">'
         f"{badge}"
@@ -1026,15 +1126,26 @@ def _contrib_rows_html(rows: list[dict]) -> str:
 
 
 def _combo_thumb_html(piece: dict) -> str:
-    """Fixed-size Scryfall small thumb with the shared art/oracle hover tip."""
+    """Fixed-size combo piece thumb (normal + retina srcset) with hover tip."""
     name = _esc(piece.get("name") or "")
-    # Prefer Scryfall "small"; never fall back to large/upscaled sources here.
-    img = _esc(piece.get("image") or "")
-    img_tag = (
-        f'<img src="{img}" alt="{name}" width="52" height="72" loading="lazy"/>'
-        if img
-        else f'<span class="sr-only">{name}</span>'
+    # 52×72 CSS (104×144 @2x): normal is sharp enough; large for retina.
+    raw = str(piece.get("image_normal") or piece.get("image") or "")
+    normal = scryfall_size_url(raw, "normal") or raw
+    large = (
+        str(piece.get("image_large") or "")
+        or scryfall_size_url(normal, "large")
+        or normal
     )
+    img_tag = _scryfall_img_tag(
+        src=normal,
+        src_2x=large,
+        alt=name,
+        width=52,
+        height=72,
+        prefer_2x_src=True,
+    )
+    if not normal:
+        img_tag = f'<span class="sr-only">{name}</span>'
     return (
         f'<div class="combo-thumb" data-card-hover="1" title="{name}">'
         f"{img_tag}"

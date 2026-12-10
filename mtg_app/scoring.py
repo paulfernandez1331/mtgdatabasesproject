@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -150,6 +151,7 @@ def apply_exclusions_to_analysis(
         weight = float(detail.get("weight") or 0.0)
         if not is_ex:
             combo_raw += weight
+        first_piece = (detail.get("card_rows") or [{}])[0]
         combo_contrib_rows.append(
             {
                 "name": detail.get("produces") or "Combo",
@@ -159,11 +161,9 @@ def apply_exclusions_to_analysis(
                     f"bracket {detail.get('bracketTag')}",
                 ],
                 "contribution": weight,
-                "image": (
-                    (detail.get("card_rows") or [{}])[0].get("image")
-                    if detail.get("card_rows")
-                    else None
-                ),
+                "image": first_piece.get("image"),
+                "image_normal": first_piece.get("image_normal"),
+                "image_large": first_piece.get("image_large"),
                 "combo": annotated,
                 "oracle_id": vid,  # exclusion id for combo rows
                 "variant_id": vid,
@@ -252,6 +252,45 @@ def _img(uris: dict[str, Any] | None, *keys: str) -> str | None:
         if uris.get(k):
             return str(uris[k])
     return None
+
+
+def _doc_image_uris(doc: dict[str, Any] | None) -> dict[str, Any]:
+    """Front-face Scryfall image_uris (top-level, else card_faces[0] for DFCs)."""
+    doc = doc or {}
+    uris = doc.get("image_uris") or {}
+    if uris:
+        return dict(uris)
+    faces = doc.get("card_faces") or []
+    if faces and isinstance(faces[0], dict):
+        face_uris = faces[0].get("image_uris") or {}
+        if face_uris:
+            return dict(face_uris)
+    return {}
+
+
+_SCRYFALL_SIZE_RE = re.compile(
+    r"/(?:small|normal|large|png|art_crop|border_crop)/"
+)
+
+
+def scryfall_size_url(url: str | None, size: str) -> str:
+    """Rewrite a Scryfall CDN URL to another size bucket (e.g. normal → large)."""
+    if not url or not size:
+        return ""
+    return _SCRYFALL_SIZE_RE.sub(f"/{size}/", str(url), count=1)
+
+
+def _card_image_fields(doc: dict[str, Any] | None) -> dict[str, str | None]:
+    """small / normal / large URLs for tiles, tips, and retina srcset."""
+    uris = _doc_image_uris(doc)
+    small = _img(uris, "small", "normal", "large")
+    normal = _img(uris, "normal", "large", "small")
+    large = _img(uris, "large", "normal", "small")
+    return {
+        "image": small,
+        "image_normal": normal,
+        "image_large": large,
+    }
 
 
 def _face_payload(face: dict[str, Any]) -> dict[str, Any]:
@@ -382,8 +421,8 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
     analysis.commander_oracle = []
     for cname in deck.commanders:
         doc = resolved.get(cname) or {}
-        uris = doc.get("image_uris") or {}
-        # Banner uses art_crop (illustration only). Thumbnails can use small.
+        uris = _doc_image_uris(doc)
+        # Banner uses art_crop (illustration only). Full card for tips/fallback.
         art = _img(uris, "art_crop", "normal", "large")
         if art:
             analysis.commander_images.append(art)
@@ -391,8 +430,9 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                 {
                     "name": cname,
                     "art": art,
-                    "full": _img(uris, "normal", "large") or art,
-                    "thumb": _img(uris, "small", "normal") or art,
+                    "full": _img(uris, "normal", "large", "art_crop") or art,
+                    "thumb": _img(uris, "normal", "small", "art_crop") or art,
+                    "large": _img(uris, "large", "normal", "art_crop") or art,
                 }
             )
         if doc:
@@ -452,8 +492,8 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                 (resolved[n] for n in resolved if resolved[n].get("oracle_id") == oid),
                 {},
             )
-            uris = (doc or {}).get("image_uris") or {}
             # Contribution to raw category = 1 distinct card (basics not double-counted).
+            imgs = _card_image_fields(doc)
             rows.append(
                 {
                     "name": name,
@@ -461,8 +501,9 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                     "oracle_id": oid,
                     "tags": tags,
                     "contribution": 1.0,
-                    "image": _img(uris, "small", "normal"),
-                    "image_normal": _img(uris, "normal", "large", "small"),
+                    "image": imgs["image"],
+                    "image_normal": imgs["image_normal"],
+                    "image_large": imgs["image_large"],
                     "mana_cost": (doc or {}).get("mana_cost") or "",
                     "type_line": (doc or {}).get("type_line") or "",
                     "oracle_text": (doc or {}).get("oracle_text") or "",
@@ -522,15 +563,16 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                 ),
                 {},
             )
-            uris = (doc or {}).get("image_uris") or {}
+            imgs = _card_image_fields(doc)
             piece_rows.append(
                 {
                     "name": cname,
                     "oracle_id": oid,
                     "cmc": mv_val,
                     "is_commander": is_cmd,
-                    "image": _img(uris, "small", "normal"),
-                    "image_normal": _img(uris, "normal", "large", "small"),
+                    "image": imgs["image"],
+                    "image_normal": imgs["image_normal"],
+                    "image_large": imgs["image_large"],
                     "mana_cost": (doc or {}).get("mana_cost") or "",
                     "type_line": (doc or {}).get("type_line") or "",
                     "oracle_text": (doc or {}).get("oracle_text") or "",
