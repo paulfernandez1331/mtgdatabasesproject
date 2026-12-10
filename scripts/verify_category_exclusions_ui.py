@@ -1,7 +1,8 @@
 """UI verification: exclude/restore a contributor and confirm scores move.
 
 Requires Streamlit on BASE (default http://127.0.0.1:8502).
-Screenshots at 1366 and 1920.
+Screenshots at 1366 / 1920 / 2560.
+Also asserts contributor tile image height bounds and above-the-fold grid at 1080p.
 """
 
 from __future__ import annotations
@@ -22,6 +23,10 @@ STORE = Path(
 )
 OUT.mkdir(parents=True, exist_ok=True)
 STORE.mkdir(parents=True, exist_ok=True)
+
+# Regression guard: tiles must stay compact (pre-exclusion UI blow-up was 700px+).
+MAX_CONTRIB_IMG_H = 200
+MAX_CONTRIB_CARD_W = 160
 
 
 def wait_health(timeout: float = 90) -> None:
@@ -73,23 +78,90 @@ def open_detail(page) -> None:
     page.wait_for_selector("text=Category contributors", timeout=60000)
 
 
+def measure_contrib_tiles(page) -> dict:
+    return page.evaluate(
+        """() => {
+          const imgs = [...document.querySelectorAll('img.contrib-thumb')];
+          const cards = [...document.querySelectorAll('.contrib-card')];
+          const tile = document.querySelector('.contrib-tile, .contrib-card');
+          const heights = imgs.map(i => i.getBoundingClientRect().height);
+          const widths = cards.map(c => c.getBoundingClientRect().width);
+          const vh = window.innerHeight;
+          let host = tile;
+          while (host && host !== document.body) {
+            const s = getComputedStyle(host);
+            const oy = s.overflowY;
+            if ((oy === 'auto' || oy === 'scroll') && host.clientHeight > 80 && host.clientHeight <= 460) {
+              break;
+            }
+            host = host.parentElement;
+          }
+          const hostBox = host && host !== document.body ? host.getBoundingClientRect() : null;
+          return {
+            nImgs: imgs.length,
+            nCards: cards.length,
+            maxImgH: heights.length ? Math.max(...heights) : 0,
+            maxCardW: widths.length ? Math.max(...widths) : 0,
+            vh,
+            hostH: hostBox ? hostBox.height : null,
+            hostBottom: hostBox ? hostBox.bottom : null,
+          };
+        }"""
+    )
+
+
+def assert_tile_bounds(page, tag: str) -> None:
+    # Anchor the category strip near the top of the viewport, then measure.
+    page.evaluate(
+        """() => {
+          const el = [...document.querySelectorAll('p, label, div, span')]
+            .find(n => (n.textContent || '').trim() === 'Category contributors');
+          (el || document.querySelector('.contrib-tile'))?.scrollIntoView({block:'start'});
+        }"""
+    )
+    page.wait_for_timeout(250)
+    m = measure_contrib_tiles(page)
+    print(f"{tag} tile metrics: {m}")
+    assert m["nImgs"] >= 1, f"{tag}: expected contributor images"
+    assert m["maxImgH"] <= MAX_CONTRIB_IMG_H, (
+        f"{tag}: contributor image height {m['maxImgH']:.1f}px exceeds "
+        f"{MAX_CONTRIB_IMG_H}px"
+    )
+    assert m["maxCardW"] <= MAX_CONTRIB_CARD_W, (
+        f"{tag}: contributor card width {m['maxCardW']:.1f}px exceeds "
+        f"{MAX_CONTRIB_CARD_W}px"
+    )
+    # Capped scroll host keeps the tile strip compact and above the fold at 1080p+.
+    assert m["hostH"] is not None and m["hostH"] <= 420, (
+        f"{tag}: contributor tile host height {m['hostH']:.1f}px exceeds 420px cap"
+    )
+    if m["vh"] >= 1000:
+        assert m["hostBottom"] is not None
+        assert m["hostBottom"] <= m["vh"] + 2, (
+            f"{tag}: contributor tile host bottom {m['hostBottom']:.1f} "
+            f"exceeds viewport {m['vh']}"
+        )
+
+
 def main() -> int:
     wait_health()
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
-        for w, h, tag in [(1366, 768, "1366"), (1920, 1080, "1920")]:
+        for w, h, tag in [(1366, 768, "1366"), (1920, 1080, "1920"), (2560, 1440, "2560")]:
             page = browser.new_page(viewport={"width": w, "height": h})
             wait_app(page)
             rate_pod(page)
             open_detail(page)
 
-            # Pick Removal pill if present
+            # Pick Removal pill if present (many contributors)
             removal = page.get_by_role("radio", name=re.compile(r"^Removal"))
             if removal.count():
                 removal.first.click()
-                page.wait_for_timeout(600)
+                page.wait_for_timeout(700)
 
-            exclude_btns = page.get_by_role("button", name="Exclude")
+            assert_tile_bounds(page, f"{tag}-pre")
+
+            exclude_btns = page.get_by_role("button", name=re.compile(r"^Exclude$"))
             assert exclude_btns.count() >= 1, "expected Exclude controls on contributors"
             before_score = page.locator(".detail-header .score, .detail-side .score").first
             before_txt = before_score.inner_text() if before_score.count() else ""
@@ -100,8 +172,9 @@ def main() -> int:
             # Chip + excluded badge + Restore control
             assert page.get_by_text(re.compile(r"exclusion[s]? applied")).count() >= 1
             assert page.locator(".contrib-excl-badge").count() >= 1
-            assert page.get_by_role("button", name="Restore").count() >= 1
+            assert page.get_by_role("button", name=re.compile(r"^Restore$")).count() >= 1
             assert page.get_by_role("button", name="Reset all").count() >= 1
+            assert_tile_bounds(page, f"{tag}-excl")
 
             after_score = page.locator(".detail-header .score, .detail-side .score").first
             after_txt = after_score.inner_text() if after_score.count() else ""
@@ -110,13 +183,14 @@ def main() -> int:
             save(page, f"excl-ui-detail-{tag}.png")
 
             # Restore
-            page.get_by_role("button", name="Restore").first.click()
+            page.get_by_role("button", name=re.compile(r"^Restore$")).first.click()
             page.wait_for_timeout(1200)
             assert page.locator(".contrib-excl-badge").count() == 0
+            assert_tile_bounds(page, f"{tag}-restored")
             save(page, f"excl-ui-restored-{tag}.png")
 
             # Exclude again then Reset all from chip
-            page.get_by_role("button", name="Exclude").first.click()
+            page.get_by_role("button", name=re.compile(r"^Exclude$")).first.click()
             page.wait_for_timeout(1000)
             page.get_by_role("button", name="Reset all").click()
             page.wait_for_timeout(1200)

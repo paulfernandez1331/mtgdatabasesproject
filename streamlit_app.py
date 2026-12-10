@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import traceback
-
 import pandas as pd
 import streamlit as st
 
@@ -496,20 +495,36 @@ div[data-testid="stVegaLiteChart"] {
 .deck-banner-text .cmd { font-size: 0.86rem; opacity: 0.92; margin: 0.15rem 0 0; }
 .score-card .below { padding: 0.55rem 0.1rem 0.05rem; }
 
+/* Fixed-size contributor tile strip — never expand with column width. */
 .contrib-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
-  gap: 0.7rem;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 128px));
+  gap: 0.55rem 0.6rem;
   position: relative;
+  justify-content: start;
+  max-height: min(34vh, 340px);
+  overflow: auto;
+  padding: 0.1rem 0.15rem 0.2rem 0;
+  scrollbar-gutter: stable;
 }
+.contrib-tile {
+  position: relative;
+  width: 100%;
+  max-width: 128px;
+  margin: 0 auto;
+}
+.contrib-tile-spacer { min-height: 1px; }
 .contrib-card {
   position: relative;
+  width: 100%;
+  max-width: 128px;
   border: 1px solid var(--panel-border);
-  border-radius: 14px;
+  border-radius: 12px;
   background: linear-gradient(165deg, rgba(26, 34, 46, 0.96), rgba(15, 20, 28, 0.92));
   overflow: hidden;
   cursor: default;
-  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease,
+    opacity 0.18s ease, filter 0.18s ease;
 }
 .contrib-card:hover {
   transform: translateY(-2px);
@@ -517,15 +532,29 @@ div[data-testid="stVegaLiteChart"] {
   box-shadow: 0 12px 28px rgba(0,0,0,0.35);
 }
 .contrib-card .thumb-wrap {
-  aspect-ratio: 5 / 3.5; overflow: hidden; background: #0B0F14;
+  width: 100%;
+  height: 72px;
+  max-height: 72px;
+  overflow: hidden;
+  background: #0B0F14;
 }
 .contrib-card img.contrib-thumb {
-  width: 100%; height: 100%; object-fit: cover; display: block;
-  border: none; border-radius: 0;
+  width: 100%;
+  height: 72px;
+  max-height: 72px;
+  object-fit: cover;
+  display: block;
+  border: none;
+  border-radius: 0;
 }
-.contrib-card .meta { padding: 0.55rem 0.65rem 0.7rem; min-width: 0; }
+.contrib-card .meta {
+  padding: 0.35rem 0.45rem 1.55rem;
+  min-width: 0;
+  min-height: 3.35rem;
+  box-sizing: border-box;
+}
 .contrib-card .meta strong {
-  display: block; font-size: 0.86rem; line-height: 1.25; color: var(--ink);
+  display: block; font-size: 0.74rem; line-height: 1.2; color: var(--ink);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .contrib-card.excluded {
@@ -537,21 +566,66 @@ div[data-testid="stVegaLiteChart"] {
   color: var(--muted);
 }
 .contrib-excl-badge {
-  display: inline-block; margin-left: 0.35rem;
-  font-size: 0.65rem; font-weight: 800; letter-spacing: 0.04em;
-  text-transform: uppercase; padding: 0.12rem 0.4rem; border-radius: 999px;
-  color: #FECACA; background: rgba(248, 113, 113, 0.18);
-  border: 1px solid rgba(248, 113, 113, 0.4);
-  vertical-align: middle;
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  display: inline-block;
+  margin: 0;
+  font-size: 0.6rem; font-weight: 800; letter-spacing: 0.04em;
+  text-transform: uppercase; padding: 0.1rem 0.35rem; border-radius: 999px;
+  color: #FECACA; background: rgba(15, 20, 28, 0.88);
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  pointer-events: none;
 }
-.contrib-row-wrap {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.35rem;
-  align-items: stretch;
-  margin-bottom: 0.35rem;
+/* Pack contributor columns to fixed tile width (do not stretch across the page). */
+div[data-testid="stHorizontalBlock"]:has(.contrib-tile) {
+  gap: 0.5rem !important;
+  justify-content: flex-start !important;
+  flex-wrap: wrap !important;
+  row-gap: 0.35rem !important;
 }
-.contrib-row-wrap .contrib-card { margin: 0; }
+div[data-testid="stHorizontalBlock"]:has(.contrib-tile) > div[data-testid="stColumn"] {
+  flex: 0 0 128px !important;
+  width: 128px !important;
+  min-width: 128px !important;
+  max-width: 128px !important;
+}
+div[data-testid="stColumn"]:has(.contrib-tile) div[data-testid="stVerticalBlock"] {
+  gap: 0 !important;
+}
+div[data-testid="stColumn"]:has(.contrib-tile) div[data-testid="stElementContainer"] {
+  margin: 0 !important;
+}
+/* Compact Exclude/Restore pill overlaid on the tile meta — fixed footprint. */
+div[class*="st-key-excl_"] {
+  display: flex !important;
+  justify-content: center;
+  width: 128px !important;
+  max-width: 128px !important;
+  margin: -1.45rem 0 0.2rem !important;
+  position: relative;
+  z-index: 6;
+}
+div[class*="st-key-excl_"] [data-testid="stButton"] {
+  margin: 0 !important;
+  width: auto !important;
+}
+div[class*="st-key-excl_"] button {
+  font-size: 0.6rem !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.03em !important;
+  text-transform: uppercase !important;
+  min-height: 1.25rem !important;
+  height: 1.25rem !important;
+  min-width: 4.2rem !important;
+  max-width: 112px !important;
+  padding: 0 0.4rem !important;
+  border-radius: 999px !important;
+  line-height: 1 !important;
+  background: rgba(11, 15, 20, 0.92) !important;
+  border: 1px solid rgba(148, 163, 184, 0.4) !important;
+}
 .excl-chip-bar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem;
   margin: 0 0 0.65rem;
@@ -784,54 +858,60 @@ def _card_tip_markup(card: dict) -> str:
     )
 
 
+_CONTRIB_TILE_COLS = 8
+
+
 def _render_card_exclusions(
     rows: list[dict], *, deck_key: str, category: str
 ) -> None:
-    """Contributor cards with compact exclude/restore controls."""
-    for i, row in enumerate(rows):
-        oid = str(row.get("oracle_id") or "")
-        if not oid:
-            st.html(_contrib_card_html(row))
-            continue
-        excluded = bool(row.get("excluded"))
-        left, right = st.columns([8.6, 1.4], gap="small")
-        with left:
-            st.html(_contrib_card_html(row))
-        with right:
-            st.button(
-                "Restore" if excluded else "Exclude",
-                key=f"excl_{deck_key}_{category}_{oid}",
-                type="tertiary",
-                width="stretch",
-                on_click=_toggle_exclusion,
-                args=(deck_key, category, oid),
-                help=(
-                    "Restore this card to the category signal"
-                    if excluded
-                    else "Exclude this card from this category only"
-                ),
-            )
+    """Fixed 128px contributor tiles with compact Exclude/Restore under each name."""
+    if not rows:
+        return
+    # Capped scroll host keeps pills + tiles above the fold at 1080p/1440p.
+    with st.container(height=400, border=False, gap="small"):
+        for start in range(0, len(rows), _CONTRIB_TILE_COLS):
+            chunk = rows[start : start + _CONTRIB_TILE_COLS]
+            cols = st.columns(len(chunk), gap="small")
+            for col, row in zip(cols, chunk):
+                with col:
+                    oid = str(row.get("oracle_id") or "")
+                    excluded = bool(row.get("excluded"))
+                    st.html(
+                        f'<div class="contrib-tile">{_contrib_card_html(row)}</div>'
+                    )
+                    if not oid:
+                        continue
+                    st.button(
+                        "Restore" if excluded else "Exclude",
+                        key=f"excl_{deck_key}_{category}_{oid}",
+                        type="tertiary",
+                        width="content",
+                        on_click=_toggle_exclusion,
+                        args=(deck_key, category, oid),
+                        help=(
+                            "Restore this card to the category signal"
+                            if excluded
+                            else "Exclude this card from this category only"
+                        ),
+                    )
 
 
 def _render_combo_exclusions(combos: list[dict], *, deck_key: str) -> None:
-    """Combo rows with compact exclude/restore controls."""
+    """Compact combo list with a fixed-footprint Exclude/Restore under each row."""
     if not combos:
         return
-    for combo in combos:
-        vid = str(combo.get("variant_id") or "")
-        excluded = bool(combo.get("excluded"))
-        left, right = st.columns([8.6, 1.4], gap="small")
-        with left:
+    with st.container(height=400, border=False, gap="small"):
+        for combo in combos:
+            vid = str(combo.get("variant_id") or "")
+            excluded = bool(combo.get("excluded"))
             st.html(_combo_row_html(combo))
-        with right:
             if not vid:
-                st.caption("—")
                 continue
             st.button(
                 "Restore" if excluded else "Exclude",
                 key=f"excl_{deck_key}_combo_{vid}",
                 type="tertiary",
-                width="stretch",
+                width="content",
                 on_click=_toggle_exclusion,
                 args=(deck_key, "combo", vid),
                 help=(
@@ -859,14 +939,16 @@ def _contrib_card_html(row: dict) -> str:
         else f"+{row.get('contribution', 1):.0f}"
     )
     img_block = (
-        f'<div class="thumb-wrap"><img class="contrib-thumb" src="{img}" alt="{name}"/></div>'
+        f'<div class="thumb-wrap"><img class="contrib-thumb" src="{img}" alt="{name}" '
+        f'width="128" height="72" loading="lazy"/></div>'
         if img
         else '<div class="thumb-wrap"></div>'
     )
     return (
         f'<div class="{cls}" data-card-hover="1">'
+        f"{badge}"
         f"{img_block}"
-        f'<div class="meta"><strong>{name}{qty_bit}</strong>{badge}'
+        f'<div class="meta"><strong>{name}{qty_bit}</strong>'
         f'<div class="tags">{_esc(tags)} · {contrib_bit}</div></div>'
         f"{_card_tip_markup(row)}"
         f"</div>"
@@ -876,7 +958,7 @@ def _contrib_card_html(row: dict) -> str:
 def _contrib_rows_html(rows: list[dict]) -> str:
     bits = ['<div class="contrib-grid">']
     for row in rows:
-        bits.append(_contrib_card_html(row))
+        bits.append(f'<div class="contrib-tile">{_contrib_card_html(row)}</div>')
     bits.append("</div>")
     return "".join(bits)
 
