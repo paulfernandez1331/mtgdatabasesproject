@@ -28,6 +28,8 @@ Combo variants: `_id`, `identity` (color string), `popularity`, `bracketTag` (`E
 
 Most combos are 3–4 cards. **App use:** `$setIsSubset` of piece `oracleId`s against a deck’s oracle set to score combo potential.
 
+**Snapshot caveat:** this collection is a frozen Spellbook export, not live. Combos involving cards added after the snapshot (or never ingested) will not appear even when the decklist resolves those cards in `cards`. Observed: `cards.id` spans ~1–8350 in-sample, but specific modern combos such as Spellbook `3519-8294` (Food Chain + Khan, Vengeful Heart) are absent (`_id` missing; Khan oracle/name unused in any variant).
+
 ## Linkage
 
 `cards.oracle_id` ↔ `taggings.oracle_id` ↔ `variants.cards.oracleId`; `taggings.tag_id` ↔ `tags._id`.

@@ -59,9 +59,11 @@
 | `cards` | Scryfall card docs | `oracle_id`, `name`, `cmc`, `image_uris` |
 | `taggings` | Scryfall Tagger links | `oracle_id`, `tag_slug` |
 | `tags` | Tag metadata | `_id` / `slug` |
-| `variants` | Combo variants | `cards[].oracleId`, `produces`, `bracketTag`, `popularity` |
+| `variants` | Combo variants (Spellbook **snapshot**) | `cards[].oracleId`, `produces`, `bracketTag`, `popularity` |
 
 No database writes. URI from `MONGODB_URI` / Streamlit secrets only.
+
+**Combo coverage:** only variants present in Mongo can score. A live Spellbook page (e.g. Food Chain + Khan `3519-8294`) with every piece in the imported deck is still invisible if that `_id` / oracle pair is missing from `variants`. Import/resolution bugs are a separate class of failure (check unresolved names + commander inclusion first).
 
 ## Sample decks
 
