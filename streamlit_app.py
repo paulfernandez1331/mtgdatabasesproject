@@ -1127,8 +1127,48 @@ def _radar_option(pod: list[dict], colors: list[str]) -> dict:
     }
 
 
+def _heatmap_deck_axis(pod: list[dict], colors: list[str]) -> tuple[list[str], dict]:
+    """Horizontal x labels with deck accent chips (rich text; no JS formatters)."""
+    labels: list[str] = []
+    rich: dict = {
+        "name": {
+            "color": "#94A3B8",
+            "fontSize": 12,
+            "fontWeight": 600,
+            "fontFamily": "Source Sans 3, Segoe UI, sans-serif",
+            "lineHeight": 16,
+            "padding": [0, 0, 0, 4],
+        }
+    }
+    # Cap label column width so long deck names wrap instead of rotating.
+    name_width = 100 if len(pod) <= 3 else (84 if len(pod) <= 4 else 72)
+    for i, d in enumerate(pod):
+        chip = f"d{i}"
+        rich[chip] = {
+            "backgroundColor": colors[i % len(colors)],
+            "width": 8,
+            "height": 8,
+            "borderRadius": 4,
+            "align": "center",
+            "verticalAlign": "middle",
+        }
+        rich[f"n{i}"] = {
+            **rich["name"],
+            "width": name_width,
+            "overflow": "break",
+        }
+        # Escape rich-text delimiters only (not HTML — these are canvas labels).
+        safe = (
+            str(d.get("name") or "Deck")
+            .replace("{", "(")
+            .replace("}", ")")
+            .replace("|", "/")
+        )
+        labels.append(f"{{{chip}|}}{{n{i}|{safe}}}")
+    return labels, rich
+
+
 def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
-    decks = [d["name"] for d in pod]
     # Plain arrays keep visualMap reliable; tip fields ride along as extra dims.
     # value layout: x, y, score(number), deck, category, adjusted, base, mult,
     # why, signal, rank, top, color
@@ -1168,9 +1208,16 @@ def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
         top_i=11,
         color_i=12,
     )
+    deck_labels, deck_rich = _heatmap_deck_axis(pod, colors)
     # Scale must cover observed adjusted scores (can exceed 100 under pressure).
     data_max = max(scores) if scores else 100.0
     vmax = max(120.0, float(int(data_max + 9.999) // 10 * 10))
+    axis_font = {
+        "color": "#94A3B8",
+        "fontSize": 12,
+        "fontWeight": 600,
+        "fontFamily": "Source Sans 3, Segoe UI, sans-serif",
+    }
     return {
         "backgroundColor": "transparent",
         # No palette `color` — it fights visualMap on heatmaps.
@@ -1179,36 +1226,45 @@ def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
             "trigger": "item",
             "formatter": tip,
         },
-        "grid": {"left": 148, "right": 16, "top": 10, "bottom": 78},
+        "grid": {
+            "left": 138,
+            "right": 18,
+            "top": 12,
+            "bottom": 96,
+            "containLabel": False,
+        },
         "xAxis": {
             "type": "category",
-            "data": decks,
+            "data": deck_labels,
             "splitArea": {"show": False},
             "axisLabel": {
-                **_chart_text_style(),
+                **axis_font,
                 "interval": 0,
-                "rotate": 18 if len(decks) > 3 else 0,
-                "fontSize": 11,
-                "margin": 10,
+                "rotate": 0,
+                "hideOverlap": False,
+                "margin": 14,
+                "rich": deck_rich,
             },
             "axisTick": {"show": False},
-            "axisLine": {"lineStyle": {"color": "#334155"}},
+            "axisLine": {"lineStyle": {"color": "rgba(148,163,184,0.28)"}},
         },
         "yAxis": {
             "type": "category",
             "data": CAT_LABELS_ORDERED,
             "inverse": True,
             "axisLabel": {
-                **_chart_text_style(),
+                **axis_font,
                 "fontWeight": 700,
-                "fontSize": 11,
-                "width": 120,
+                "align": "right",
+                "margin": 12,
+                "width": 118,
                 "overflow": "truncate",
                 "ellipsis": "…",
             },
             "axisTick": {"show": False},
             "axisLine": {"show": False},
             "splitArea": {"show": False},
+            "splitLine": {"show": False},
         },
         "visualMap": {
             "type": "continuous",
@@ -1219,30 +1275,30 @@ def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
             "calculable": False,
             "orient": "horizontal",
             "left": "center",
-            "bottom": 4,
+            "bottom": 6,
             # Horizontal bar: itemWidth = thickness, itemHeight = length.
-            "itemWidth": 28,
-            "itemHeight": 420,
+            "itemWidth": 10,
+            "itemHeight": min(360, 72 * max(len(pod), 2)),
             "text": [f"{vmax:.0f}", "0"],
-            "textGap": 14,
-            "textStyle": {
-                "color": "#F8FAFC",
-                "fontSize": 13,
-                "fontWeight": 800,
-            },
+            "textGap": 10,
+            "textStyle": {**axis_font, "fontSize": 11},
             "inRange": {
-                # Dark indigo → teal → bright gold (readable zeros, vivid highs).
+                # Panel dark → teal/sky accents (matches site --accent / bg washes).
                 "color": [
-                    "#3730A3",
-                    "#4F46E5",
-                    "#0F766E",
+                    "#121821",
+                    "#1A2836",
+                    "#155E75",
+                    "#0E7490",
                     "#14B8A6",
                     "#2DD4BF",
-                    "#FBBF24",
-                    "#FEF08A",
+                    "#5EEAD4",
+                    "#38BDF8",
+                    "#7DD3FC",
                 ]
             },
-            "outOfRange": {"color": "#1E293B"},
+            "outOfRange": {"color": "#151B24"},
+            "borderColor": "transparent",
+            "backgroundColor": "transparent",
         },
         "series": [
             {
@@ -1250,25 +1306,27 @@ def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
                 "data": data,
                 "label": {
                     "show": True,
-                    # White + dark outline stays readable on navy and gold cells.
                     "color": "#F8FAFC",
-                    "fontWeight": 800,
+                    "fontWeight": 700,
                     "fontSize": 12,
+                    "fontFamily": "Source Sans 3, Segoe UI, sans-serif",
                     "formatter": "{@[2]}",
-                    "textBorderColor": "rgba(11,15,20,0.9)",
-                    "textBorderWidth": 3,
+                    "textBorderColor": "rgba(11,15,20,0.88)",
+                    "textBorderWidth": 2,
                 },
                 "itemStyle": {
-                    "borderColor": "#0B0F14",
-                    "borderWidth": 2,
-                    "borderRadius": 4,
+                    # Dark gaps + soft radius echo glass-panel / deck-slot cards.
+                    "borderColor": "rgba(11,15,20,0.92)",
+                    "borderWidth": 3,
+                    "borderRadius": 8,
                 },
                 "emphasis": {
                     "itemStyle": {
-                        "shadowBlur": 14,
-                        "shadowColor": "rgba(45,212,191,0.55)",
+                        "shadowBlur": 12,
+                        "shadowColor": "rgba(45,212,191,0.45)",
                         "borderColor": "#5EEAD4",
                         "borderWidth": 2,
+                        "borderRadius": 8,
                     }
                 },
                 "tooltip": {"formatter": tip},
@@ -1935,13 +1993,20 @@ def _render_compare_panel(pod: list[dict], colors: list[str]) -> None:
     with right:
         with st.container(border=True):
             st.markdown("**Category heatmap**")
-            st.caption("Deck × category · hover a cell for full breakdown.")
+            heat_legend = " · ".join(
+                f'<span style="color:{colors[i]};font-weight:700;">●</span> {_esc(d["name"])}'
+                for i, d in enumerate(pod)
+            )
+            st.html(
+                f'<div class="panel-caption" style="margin:0 0 0.35rem;">{heat_legend}'
+                " · hover a cell for full breakdown</div>"
+            )
             st.echarts_chart(
                 _heatmap_option(pod, colors),
                 height=440,
                 width="stretch",
                 theme=None,
-                key="pod_heatmap_v3",
+                key="pod_heatmap_v4",
                 alt="Heatmap of category scores by deck",
             )
 
