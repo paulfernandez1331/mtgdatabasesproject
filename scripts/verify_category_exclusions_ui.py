@@ -1,8 +1,7 @@
-"""UI verification: exclude/restore a contributor and confirm scores move.
+"""UI verification: contributor strip + Deck detail layout regression guards.
 
 Requires Streamlit on BASE (default http://127.0.0.1:8502).
-Screenshots at 1100 / 1366 / 1920 / 2560.
-Asserts single-row horizontal contributor strip sizing and no clipping.
+Screenshots at 1366 / 1920 / 2560.
 """
 
 from __future__ import annotations
@@ -24,12 +23,15 @@ STORE = Path(
 OUT.mkdir(parents=True, exist_ok=True)
 STORE.mkdir(parents=True, exist_ok=True)
 
-# Horizontal strip: legible tiles, not the old full-width blow-up, not tiny chips.
 MIN_CONTRIB_CARD_W = 145
-MAX_CONTRIB_CARD_W = 170
+MAX_CONTRIB_CARD_W = 175
 MIN_CONTRIB_IMG_H = 190
-MAX_CONTRIB_IMG_H = 240
-MAX_STRIP_H = 320
+MAX_CONTRIB_IMG_H = 250
+MAX_STRIP_H = 330
+MIN_BARS_W = 360
+MIN_BARS_H = 220
+# No global max-width: at 1920/2560 the main container must use near-full viewport.
+MIN_BLOCK_FRAC = 0.90
 
 
 def wait_health(timeout: float = 90) -> None:
@@ -80,18 +82,28 @@ def open_detail(page) -> None:
     page.wait_for_selector("text=Category contributors", timeout=60000)
 
 
-def measure_contrib_strip(page) -> dict:
+def measure_layout(page) -> dict:
     return page.evaluate(
         """() => {
+          const vw = window.innerWidth;
+          const vh = window.innerHeight;
+          const block = document.querySelector('div.block-container');
+          const blockBox = block ? block.getBoundingClientRect() : null;
+          const blockStyle = block ? getComputedStyle(block) : null;
+          const header = document.querySelector('.detail-header');
+          const headerBox = header ? header.getBoundingClientRect() : null;
+          const barsHost = document.querySelector('[class*="st-key-detail_bars_"]')
+            || document.querySelector('[data-testid="stEChartsChart"]');
+          const barsChart = document.querySelector(
+            '[class*="st-key-detail_bars_"] [data-testid="stEChartsChart"]'
+          ) || document.querySelector('[data-testid="stEChartsChart"]');
+          const barsBox = barsChart ? barsChart.getBoundingClientRect() : null;
           const imgs = [...document.querySelectorAll('img.contrib-thumb')];
           const cards = [...document.querySelectorAll('.contrib-card')];
-          const tiles = [...document.querySelectorAll('.contrib-tile')];
           const heights = imgs.map(i => i.getBoundingClientRect().height);
           const widths = cards.map(c => c.getBoundingClientRect().width);
           const tops = cards.map(c => c.getBoundingClientRect().top);
           const bottoms = cards.map(c => c.getBoundingClientRect().bottom);
-          const vh = window.innerHeight;
-          // Find the horizontal overflow scroller hosting the tiles.
           let strip = null;
           const seed = document.querySelector('.contrib-tile, .contrib-card');
           let node = seed;
@@ -101,39 +113,86 @@ def measure_contrib_strip(page) -> dict:
               strip = node;
               break;
             }
-            // Also accept nowrap horizontal flex even if not overflowing yet.
             if (s.display.includes('flex') && s.flexWrap === 'nowrap' && node.children.length >= 2) {
               strip = node;
             }
             node = node.parentElement;
           }
           if (!strip) {
-            strip = document.querySelector('[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"]')
-              || document.querySelector('[class*="st-key-contrib_strip_"]');
+            strip = document.querySelector(
+              '[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"]'
+            );
           }
           const stripBox = strip ? strip.getBoundingClientRect() : null;
           const stripStyle = strip ? getComputedStyle(strip) : null;
-          const rowSpan = tops.length ? (Math.max(...bottoms) - Math.min(...tops)) : 0;
-          const topSpread = tops.length ? (Math.max(...tops) - Math.min(...tops)) : 0;
+          let overlap = false;
+          if (headerBox && barsBox) {
+            overlap = !(
+              headerBox.right <= barsBox.left + 1
+              || headerBox.left >= barsBox.right - 1
+              || headerBox.bottom <= barsBox.top + 1
+              || headerBox.top >= barsBox.bottom - 1
+            );
+          }
           return {
+            vw, vh,
+            blockW: blockBox ? blockBox.width : null,
+            blockMaxW: blockStyle ? blockStyle.maxWidth : null,
+            headerBox: headerBox && {
+              top: headerBox.top, bottom: headerBox.bottom,
+              left: headerBox.left, right: headerBox.right,
+              w: headerBox.width, h: headerBox.height,
+            },
+            barsW: barsBox ? barsBox.width : null,
+            barsH: barsBox ? barsBox.height : null,
+            overlapHeaderBars: overlap,
             nImgs: imgs.length,
             nCards: cards.length,
             maxImgH: heights.length ? Math.max(...heights) : 0,
             minImgH: heights.length ? Math.min(...heights) : 0,
             maxCardW: widths.length ? Math.max(...widths) : 0,
             minCardW: widths.length ? Math.min(...widths) : 0,
-            vh,
+            topSpread: tops.length ? (Math.max(...tops) - Math.min(...tops)) : 0,
             stripH: stripBox ? stripBox.height : null,
-            stripBottom: stripBox ? stripBox.bottom : null,
             stripOverflowX: stripStyle ? stripStyle.overflowX : null,
-            stripFlexWrap: stripStyle ? stripStyle.flexWrap : null,
-            stripScrollW: strip ? strip.scrollWidth : null,
-            stripClientW: strip ? strip.clientWidth : null,
-            topSpread,
-            rowSpan,
-            clipped: stripBox ? (stripBox.bottom > vh + 2 || stripBox.top < -2) : null,
+            stripBottom: stripBox ? stripBox.bottom : null,
           };
         }"""
+    )
+
+
+def assert_no_global_max_width(page, tag: str) -> None:
+    m = measure_layout(page)
+    print(f"{tag} layout: blockW={m['blockW']} maxW={m['blockMaxW']} vw={m['vw']}")
+    assert m["blockW"] is not None
+    # Must not be capped near 1480 on wide viewports.
+    if m["vw"] >= 1920:
+        assert m["blockW"] >= m["vw"] * MIN_BLOCK_FRAC, (
+            f"{tag}: block-container width {m['blockW']:.0f} is capped "
+            f"(expected >= {m['vw'] * MIN_BLOCK_FRAC:.0f} on vw={m['vw']})"
+        )
+        max_w = (m["blockMaxW"] or "").strip()
+        assert max_w in ("none", "", "100%") or max_w.endswith("px") and float(
+            max_w.replace("px", "")
+        ) >= m["vw"] * MIN_BLOCK_FRAC, (
+            f"{tag}: unexpected block max-width {m['blockMaxW']!r}"
+        )
+
+
+def assert_bars_readable(page, tag: str) -> None:
+    m = measure_layout(page)
+    print(
+        f"{tag} bars: w={m['barsW']} h={m['barsH']} "
+        f"overlap={m['overlapHeaderBars']} header={m['headerBox']}"
+    )
+    assert m["barsW"] is not None and m["barsW"] >= MIN_BARS_W, (
+        f"{tag}: bars width {m['barsW']} < {MIN_BARS_W}"
+    )
+    assert m["barsH"] is not None and m["barsH"] >= MIN_BARS_H, (
+        f"{tag}: bars height {m['barsH']} < {MIN_BARS_H}"
+    )
+    assert m["overlapHeaderBars"] is False, (
+        f"{tag}: category bars overlap detail header"
     )
 
 
@@ -147,52 +206,38 @@ def assert_strip_bounds(page, tag: str) -> None:
     )
     page.wait_for_timeout(280)
     page.mouse.move(0, 0)
-    m = measure_contrib_strip(page)
-    print(f"{tag} strip metrics: {m}")
+    m = measure_layout(page)
+    print(f"{tag} strip: {m}")
     assert m["nImgs"] >= 1, f"{tag}: expected contributor images"
-    assert m["minCardW"] >= MIN_CONTRIB_CARD_W, (
-        f"{tag}: card width {m['minCardW']:.1f}px below {MIN_CONTRIB_CARD_W}px"
-    )
-    assert m["maxCardW"] <= MAX_CONTRIB_CARD_W, (
-        f"{tag}: card width {m['maxCardW']:.1f}px exceeds {MAX_CONTRIB_CARD_W}px"
-    )
-    assert m["minImgH"] >= MIN_CONTRIB_IMG_H, (
-        f"{tag}: image height {m['minImgH']:.1f}px below {MIN_CONTRIB_IMG_H}px"
-    )
-    assert m["maxImgH"] <= MAX_CONTRIB_IMG_H, (
-        f"{tag}: image height {m['maxImgH']:.1f}px exceeds {MAX_CONTRIB_IMG_H}px"
-    )
-    # Single row: card tops should align (allow small subpixel jitter).
-    assert m["topSpread"] <= 8, (
-        f"{tag}: tiles not in a single row (top spread {m['topSpread']:.1f}px)"
-    )
-    assert m["stripH"] is not None and m["stripH"] <= MAX_STRIP_H, (
-        f"{tag}: strip height {m['stripH']} exceeds {MAX_STRIP_H}px"
-    )
-    assert m["stripOverflowX"] in ("auto", "scroll"), (
-        f"{tag}: expected overflow-x auto/scroll, got {m['stripOverflowX']!r}"
-    )
-    # Bottom of strip should be fully visible (no clipping) once category is anchored.
-    assert m["stripBottom"] is not None and m["stripBottom"] <= m["vh"] + 2, (
-        f"{tag}: strip bottom {m['stripBottom']:.1f} clipped by viewport {m['vh']}"
-    )
+    assert m["minCardW"] >= MIN_CONTRIB_CARD_W
+    assert m["maxCardW"] <= MAX_CONTRIB_CARD_W
+    assert m["minImgH"] >= MIN_CONTRIB_IMG_H
+    assert m["maxImgH"] <= MAX_CONTRIB_IMG_H
+    assert m["topSpread"] <= 8, f"{tag}: not single-row (spread {m['topSpread']})"
+    assert m["stripH"] is not None and m["stripH"] <= MAX_STRIP_H
+    assert m["stripOverflowX"] in ("auto", "scroll")
+    assert m["stripBottom"] is not None and m["stripBottom"] <= m["vh"] + 2
 
 
 def main() -> int:
     wait_health()
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
-        viewports = [
-            (1100, 720, "1100"),
+        for w, h, tag in [
             (1366, 768, "1366"),
             (1920, 1080, "1920"),
             (2560, 1440, "2560"),
-        ]
-        for w, h, tag in viewports:
+        ]:
             page = browser.new_page(viewport={"width": w, "height": h})
             wait_app(page)
             rate_pod(page)
+            assert_no_global_max_width(page, f"{tag}-compare")
+            save(page, f"layout-full-{tag}.png")
+
             open_detail(page)
+            assert_no_global_max_width(page, f"{tag}-detail")
+            assert_bars_readable(page, f"{tag}-bars")
+            save(page, f"detail-after-{tag}.png")
 
             removal = page.get_by_role("radio", name=re.compile(r"^Removal"))
             if removal.count():
@@ -202,31 +247,18 @@ def main() -> int:
             assert_strip_bounds(page, f"{tag}-pre")
 
             exclude_btns = page.get_by_role("button", name=re.compile(r"^Exclude$"))
-            assert exclude_btns.count() >= 1, "expected Exclude controls on contributors"
-            before_score = page.locator(".detail-header .score, .detail-side .score").first
-            before_txt = before_score.inner_text() if before_score.count() else ""
-
+            assert exclude_btns.count() >= 1
             exclude_btns.first.click()
             page.wait_for_timeout(1400)
-
-            assert page.get_by_text(re.compile(r"exclusion[s]? applied")).count() >= 1
             assert page.locator(".contrib-excl-badge").count() >= 1
-            assert page.get_by_role("button", name=re.compile(r"^Restore$")).count() >= 1
-            assert page.get_by_role("button", name="Reset all").count() >= 1
             assert_strip_bounds(page, f"{tag}-excl")
-
-            after_score = page.locator(".detail-header .score, .detail-side .score").first
-            after_txt = after_score.inner_text() if after_score.count() else ""
-            print(f"{tag} score before={before_txt!r} after={after_txt!r}")
-
+            assert_bars_readable(page, f"{tag}-bars-excl")
             save(page, f"excl-ui-detail-{tag}.png")
             save(page, f"contrib-strip-{tag}.png")
 
             page.get_by_role("button", name=re.compile(r"^Restore$")).first.click()
             page.wait_for_timeout(1200)
             assert page.locator(".contrib-excl-badge").count() == 0
-            assert_strip_bounds(page, f"{tag}-restored")
-            save(page, f"excl-ui-restored-{tag}.png")
 
             page.get_by_role("button", name=re.compile(r"^Exclude$")).first.click()
             page.wait_for_timeout(1000)

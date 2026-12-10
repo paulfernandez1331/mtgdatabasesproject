@@ -80,14 +80,6 @@ def _inject_css() -> None:
 }
 [data-testid="stHeader"] { background: transparent; }
 div[data-testid="stToolbar"] { display: none; }
-/* Keep Deck detail / ranking balanced on ultra-wide screens. */
-div.block-container,
-.stMain .block-container,
-[data-testid="stMain"] .block-container {
-  max-width: 1480px !important;
-  margin-left: auto !important;
-  margin-right: auto !important;
-}
 
 .top-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
@@ -373,7 +365,7 @@ div.block-container,
   grid-template-columns: minmax(140px, 260px) minmax(0, 1fr);
   gap: 0.85rem 1.1rem;
   align-items: stretch;
-  max-width: 100%;
+  max-width: min(1100px, 100%);
   max-height: clamp(180px, 22vh, 240px);
   margin: 0 0 0.85rem;
   border: 1px solid var(--panel-border);
@@ -381,6 +373,8 @@ div.block-container,
   overflow: hidden;
   background: linear-gradient(165deg, rgba(26, 34, 46, 0.96), rgba(15, 20, 28, 0.92));
   box-shadow: var(--shadow);
+  position: relative;
+  z-index: 2;
 }
 .detail-header .detail-art {
   position: relative;
@@ -442,10 +436,29 @@ div[data-testid="stVegaLiteChart"] {
   margin-right: auto;
   min-height: 400px;
 }
+/* Deck-detail category bars — readable width/height, no collision with header. */
+div[class*="st-key-detail_bars_"] {
+  min-width: 360px !important;
+  width: 100% !important;
+  position: relative;
+  z-index: 1;
+}
+div[class*="st-key-detail_bars_"] [data-testid="stEChartsChart"] {
+  min-width: 360px !important;
+  min-height: 280px !important;
+  width: 100% !important;
+}
+div[class*="st-key-detail_bars_"] [data-testid="stEChartsChart"] > div {
+  min-width: 360px !important;
+  min-height: 280px !important;
+}
 @media (max-width: 900px) {
   .detail-header { grid-template-columns: 1fr; max-height: none; }
   .detail-header .detail-art { height: 180px; }
   .detail-header .detail-side { max-height: none; padding: 0.75rem 0.9rem 0.9rem; }
+  div[class*="st-key-detail_bars_"] {
+    min-width: 0 !important;
+  }
 }
 .vs-row {
   display: flex; flex-wrap: wrap; gap: 0.28rem; align-items: center;
@@ -510,17 +523,17 @@ div[data-testid="stVegaLiteChart"] {
   margin: 0 0 0.15rem;
 }
 .contrib-tile {
-  --contrib-w: clamp(150px, 8.5vw, 160px);
+  --contrib-w: clamp(150px, 8.5vw, 168px);
   position: relative;
   width: var(--contrib-w);
-  max-width: 160px;
+  max-width: 168px;
   flex: 0 0 var(--contrib-w);
 }
 .contrib-card {
-  --contrib-w: clamp(150px, 8.5vw, 160px);
+  --contrib-w: clamp(150px, 8.5vw, 168px);
   position: relative;
   width: var(--contrib-w);
-  max-width: 160px;
+  max-width: 168px;
   border: 1px solid var(--panel-border);
   border-radius: 12px;
   background: linear-gradient(165deg, rgba(26, 34, 46, 0.96), rgba(15, 20, 28, 0.92));
@@ -582,13 +595,13 @@ div[data-testid="stVegaLiteChart"] {
   border: 1px solid rgba(248, 113, 113, 0.55);
   pointer-events: none;
 }
-/* Horizontal nowrap scroller for the Streamlit strip container. */
-div[class*="st-key-contrib_strip_"] {
+/* Horizontal nowrap scroller — scoped to Category contributors section only. */
+div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"] {
   position: relative !important;
   margin: 0 0 0.2rem !important;
 }
-div[class*="st-key-contrib_strip_"]::before,
-div[class*="st-key-contrib_strip_"]::after {
+div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"]::before,
+div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"]::after {
   content: "";
   position: absolute;
   top: 0;
@@ -597,16 +610,16 @@ div[class*="st-key-contrib_strip_"]::after {
   z-index: 5;
   pointer-events: none;
 }
-div[class*="st-key-contrib_strip_"]::before {
+div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"]::before {
   left: 0;
   background: linear-gradient(90deg, rgba(11, 15, 20, 0.92), transparent);
 }
-div[class*="st-key-contrib_strip_"]::after {
+div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"]::after {
   right: 0;
   background: linear-gradient(270deg, rgba(11, 15, 20, 0.92), transparent);
 }
-div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"],
-div[class*="st-key-contrib_strip_"][data-testid="stHorizontalBlock"] {
+div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"],
+div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"][data-testid="stHorizontalBlock"] {
   flex-wrap: nowrap !important;
   justify-content: flex-start !important;
   align-items: flex-start !important;
@@ -618,49 +631,45 @@ div[class*="st-key-contrib_strip_"][data-testid="stHorizontalBlock"] {
   scrollbar-width: thin;
   scrollbar-color: rgba(148, 163, 184, 0.45) rgba(15, 20, 28, 0.65);
 }
-div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"]::-webkit-scrollbar,
-div[class*="st-key-contrib_strip_"][data-testid="stHorizontalBlock"]::-webkit-scrollbar {
+div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"]::-webkit-scrollbar {
   height: 8px;
 }
-div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"]::-webkit-scrollbar-track,
-div[class*="st-key-contrib_strip_"][data-testid="stHorizontalBlock"]::-webkit-scrollbar-track {
+div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"]::-webkit-scrollbar-track {
   background: rgba(15, 20, 28, 0.65);
   border-radius: 999px;
 }
-div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"]::-webkit-scrollbar-thumb,
-div[class*="st-key-contrib_strip_"][data-testid="stHorizontalBlock"]::-webkit-scrollbar-thumb {
+div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"]::-webkit-scrollbar-thumb {
   background: rgba(148, 163, 184, 0.45);
   border-radius: 999px;
 }
-div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"] > div,
-div[class*="st-key-contrib_strip_"][data-testid="stHorizontalBlock"] > div {
+div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"] [data-testid="stHorizontalBlock"] > div {
   flex: 0 0 auto !important;
-  width: clamp(150px, 8.5vw, 160px) !important;
+  width: clamp(150px, 8.5vw, 168px) !important;
   min-width: 150px !important;
-  max-width: 160px !important;
+  max-width: 168px !important;
   scroll-snap-align: start;
 }
-div[class*="st-key-contrib_strip_"] div[data-testid="stVerticalBlock"] {
+div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"] div[data-testid="stVerticalBlock"] {
   gap: 0.12rem !important;
 }
-div[class*="st-key-contrib_strip_"] div[data-testid="stElementContainer"] {
+div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"] div[data-testid="stElementContainer"] {
   margin: 0 !important;
 }
-/* Compact Exclude/Restore pill under each tile — fixed footprint, no layout shift. */
-div[class*="st-key-excl_"] {
+/* Compact Exclude/Restore pill under each tile — scoped to contributors. */
+div[class*="st-key-contrib_section"] div[class*="st-key-excl_"] {
   display: flex !important;
   justify-content: center;
   width: 100% !important;
-  max-width: 160px !important;
+  max-width: 168px !important;
   margin: 0.05rem 0 0 !important;
   position: relative;
   z-index: 6;
 }
-div[class*="st-key-excl_"] [data-testid="stButton"] {
+div[class*="st-key-contrib_section"] div[class*="st-key-excl_"] [data-testid="stButton"] {
   margin: 0 !important;
   width: auto !important;
 }
-div[class*="st-key-excl_"] button {
+div[class*="st-key-contrib_section"] div[class*="st-key-excl_"] button {
   font-size: 0.62rem !important;
   font-weight: 800 !important;
   letter-spacing: 0.03em !important;
@@ -907,7 +916,7 @@ def _card_tip_markup(card: dict) -> str:
     )
 
 
-_CONTRIB_TILE_WIDTH_PX = 160
+_CONTRIB_TILE_WIDTH_PX = 168
 
 
 def _render_card_exclusions(
@@ -1789,18 +1798,24 @@ def _per_deck_bars(d: dict, color: str, pod: list[dict] | None = None) -> dict:
         "backgroundColor": "transparent",
         "color": [color],
         "tooltip": {**_tooltip_chrome(), "trigger": "item"},
-        "grid": {"left": 150, "right": 56, "top": 8, "bottom": 8},
+        "grid": {"left": 168, "right": 52, "top": 10, "bottom": 12, "containLabel": False},
         "xAxis": {
             "type": "value",
             "max": 125,
-            "axisLabel": _chart_text_style(),
+            "axisLabel": {**_chart_text_style(), "fontSize": 11},
             "splitLine": {"lineStyle": {"color": "#243041"}},
         },
         "yAxis": {
             "type": "category",
             "data": cats,
             "inverse": True,
-            "axisLabel": {**_chart_text_style(), "fontWeight": 700},
+            "axisLabel": {
+                **_chart_text_style(),
+                "fontWeight": 700,
+                "fontSize": 12,
+                "interval": 0,
+                "hideOverlap": False,
+            },
             "axisTick": {"show": False},
             "axisLine": {"show": False},
         },
@@ -2557,7 +2572,7 @@ def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
     color = colors[idx]
     st.html(_detail_header_html(d, color=color, rank=idx + 1))
 
-    meta_l, meta_r = st.columns((2.2, 1), gap="medium")
+    meta_l, meta_r = st.columns((1.85, 1.15), gap="medium")
     with meta_l:
         st.markdown(
             f"**Color identity:** {''.join(d['color_identity']) or 'C'} · "
@@ -2620,11 +2635,13 @@ def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
                 raw_tbl, hide_index=True, width="stretch", alt=f"Scores for {d['name']}"
             )
     with meta_r:
-        st.echarts_chart(
-            _per_deck_bars(d, color, pod=pod),
-            height=220,
-            alt=f"Category scores for {d['name']}",
-        )
+        with st.container(key="detail_bars_panel", border=False):
+            st.echarts_chart(
+                _per_deck_bars(d, color, pod=pod),
+                height=300,
+                width="stretch",
+                alt=f"Category scores for {d['name']}",
+            )
 
     contribs = d.get("category_contributions") or {}
     adjusted_cats = set(d.get("adjusted_categories") or [])
@@ -2661,7 +2678,8 @@ def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
     active_n = sum(1 for r in rows if not r.get("excluded"))
     excl_n = sum(1 for r in rows if r.get("excluded"))
 
-    with st.container(border=True):
+    # Scoped contributor panel — strip CSS keys only touch this section.
+    with st.container(border=True, key="contrib_section"):
         adj_bit = (
             ' <span class="score-adj-tag">adjusted</span>'
             if cat in adjusted_cats
