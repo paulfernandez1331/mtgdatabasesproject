@@ -125,7 +125,12 @@ Weighted average of adjusted category scores; sidebar sliders (0–2, default 1)
 
 ### Card image quality
 
-Contributor tiles / combo thumbs / hover tips use Scryfall **normal** (≈488×680) with **large** (≈672×936) via `srcset` `1x`/`2x` (primary `src` prefers large on retina tiles). DFC fronts come from `card_faces[0].image_uris`. CSS uses integer breakpoint sizes (152/160/168 × 5:7), `object-fit: cover`, ~4.75% corner radius, no hover `scale()` on art. Leaderboard banners stay on `art_crop` (illustration plane).
+Cap browser downscale near **≤2×** to avoid aliasing/ringing on ~150px tiles:
+
+- **Contributor tiles:** `srcset` `small 1x` (146→~160) / `normal 2x` (488→~320). Never `large` on tiles (672→150 is >4×).
+- **Combo thumbs (52px):** `small` only (146 covers 1× and 2×).
+- **Hover tips (~168px):** `normal 1x` / `large 2x`.
+- DFC fronts from `card_faces[0].image_uris`. CSS: integer 152/160/168 × 5:7, ~5% radius, 1px inset mask, slight image overscan to hide JPEG black corners, `contain: paint` (no `translateZ` / `backface` on tiles). Banners stay `art_crop`.
 
 ## Tradeoffs
 

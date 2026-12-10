@@ -99,8 +99,12 @@ def measure_layout(page) -> dict:
           ) || document.querySelector('[data-testid="stEChartsChart"]');
           const barsBox = barsChart ? barsChart.getBoundingClientRect() : null;
           const imgs = [...document.querySelectorAll('img.contrib-thumb')];
+          const wraps = [...document.querySelectorAll('.contrib-card .thumb-wrap')];
           const cards = [...document.querySelectorAll('.contrib-card')];
-          const heights = imgs.map(i => i.getBoundingClientRect().height);
+          // Prefer wrap height (img may overscan absolutely for corner crop).
+          const heights = (wraps.length ? wraps : imgs).map(
+            i => i.getBoundingClientRect().height
+          );
           const widths = cards.map(c => c.getBoundingClientRect().width);
           const tops = cards.map(c => c.getBoundingClientRect().top);
           const bottoms = cards.map(c => c.getBoundingClientRect().bottom);
@@ -228,22 +232,23 @@ def assert_strip_bounds(page, tag: str) -> None:
     assert m["stripH"] is not None and m["stripH"] <= MAX_STRIP_H
     assert m["stripOverflowX"] in ("auto", "scroll")
     assert m["stripBottom"] is not None and m["stripBottom"] <= m["vh"] + 2
-    # Image quality: density srcset with large@2x; primary src may be large
-    # (prefer_2x_src) while srcset still lists normal 1x.
-    assert m["sampleSrcset"] and "/large/" in m["sampleSrcset"] and "2x" in m["sampleSrcset"], (
-        f"{tag}: expected large@2x srcset, got {m['sampleSrcset']!r}"
+    # Image quality: small@1x / normal@2x (cap ~2× downscale; never large@150).
+    assert m["sampleSrcset"] and "/small/" in m["sampleSrcset"] and "1x" in m["sampleSrcset"], (
+        f"{tag}: expected small@1x srcset, got {m['sampleSrcset']!r}"
     )
-    assert m["sampleSrcset"] and "/normal/" in m["sampleSrcset"] and "1x" in m["sampleSrcset"], (
-        f"{tag}: expected normal@1x in srcset, got {m['sampleSrcset']!r}"
+    assert m["sampleSrcset"] and "/normal/" in m["sampleSrcset"] and "2x" in m["sampleSrcset"], (
+        f"{tag}: expected normal@2x srcset, got {m['sampleSrcset']!r}"
+    )
+    assert "/large/" not in (m["sampleSrcset"] or ""), (
+        f"{tag}: large must not be in tile srcset (over-downscale), got {m['sampleSrcset']!r}"
     )
     current = m.get("sampleCurrent") or m.get("sampleSrc") or ""
-    assert "/normal/" in current or "/large/" in current, (
+    assert "/small/" in current or "/normal/" in current, (
         f"{tag}: unexpected currentSrc {current!r}"
     )
-    # Density-descriptor images report naturalWidth / density in Chromium
-    # (large 672 @2x → ~336). Still far above legacy small (~146).
-    assert m["sampleNatW"] >= 280, (
-        f"{tag}: naturalWidth {m['sampleNatW']} too small (want normal/large)"
+    # small≈146 (or density-adjusted); normal≈488 (or ~244 @2x density).
+    assert m["sampleNatW"] >= 120, (
+        f"{tag}: naturalWidth {m['sampleNatW']} too small"
     )
     assert m["fractionalWidths"] == 0, (
         f"{tag}: {m['fractionalWidths']} tiles have fractional CSS widths"
