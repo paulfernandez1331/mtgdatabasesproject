@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -50,6 +52,136 @@ class DeckAnalysis:
     resolved_copies: int = 0
     quantity_labels: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    # Stable content fingerprint for session exclusions (survives re-rate if unchanged).
+    deck_key: str = ""
+
+
+def deck_content_key(deck: ParsedDeck) -> str:
+    """Hash of commanders + mainboard quantities — stable while the deck is unchanged."""
+    lines = [f"CMD:{c}" for c in (deck.commanders or [])]
+    for name, qty in sorted((deck.cards or {}).items(), key=lambda kv: kv[0].lower()):
+        lines.append(f"{int(qty)} {name}")
+    digest = hashlib.sha1("\n".join(lines).encode("utf-8")).hexdigest()
+    return digest[:20]
+
+
+def freeze_exclusions(
+    exclusions_by_deck: Mapping[str, Mapping[str, Collection[str]]] | None,
+) -> tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ...]:
+    """Hashable snapshot for cache keys (deck → category → sorted ids)."""
+    if not exclusions_by_deck:
+        return tuple()
+    decks: list[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]]] = []
+    for deck_key in sorted(exclusions_by_deck):
+        cats_raw = exclusions_by_deck[deck_key] or {}
+        cats: list[tuple[str, tuple[str, ...]]] = []
+        for cat in sorted(cats_raw):
+            ids = tuple(sorted(str(x) for x in (cats_raw[cat] or []) if x))
+            if ids:
+                cats.append((cat, ids))
+        if cats:
+            decks.append((deck_key, tuple(cats)))
+    return tuple(decks)
+
+
+def _normalize_exclusions(
+    exclusions_by_deck: Mapping[str, Mapping[str, Collection[str]]] | None,
+) -> dict[str, dict[str, set[str]]]:
+    out: dict[str, dict[str, set[str]]] = {}
+    if not exclusions_by_deck:
+        return out
+    for deck_key, cats in exclusions_by_deck.items():
+        for cat, ids in (cats or {}).items():
+            cleaned = {str(x) for x in (ids or []) if x}
+            if cleaned:
+                out.setdefault(str(deck_key), {})[str(cat)] = cleaned
+    return out
+
+
+def apply_exclusions_to_analysis(
+    analysis: DeckAnalysis,
+    cat_exclusions: Mapping[str, Collection[str]] | None,
+) -> tuple[dict[str, float], dict[str, list[dict[str, Any]]], list[dict[str, Any]], list[str]]:
+    """Return (effective_raw, annotated_contributions, annotated_combo_details, adjusted_cats).
+
+    Excluded cards/combos stay visible in contributor lists with ``excluded=True`` but
+    do not count toward the category raw signal.
+    """
+    excl = {
+        str(cat): {str(x) for x in (ids or []) if x}
+        for cat, ids in (cat_exclusions or {}).items()
+    }
+    raw: dict[str, float] = {}
+    contribs: dict[str, list[dict[str, Any]]] = {}
+    adjusted: list[str] = []
+
+    for cat in CATEGORY_ORDER:
+        if cat == "combo":
+            continue
+        rows_in = analysis.category_contributions.get(cat) or []
+        excl_ids = excl.get(cat, set())
+        rows_out: list[dict[str, Any]] = []
+        active = 0.0
+        for row in rows_in:
+            oid = str(row.get("oracle_id") or "")
+            is_ex = bool(oid and oid in excl_ids)
+            annotated = dict(row)
+            annotated["excluded"] = is_ex
+            rows_out.append(annotated)
+            if not is_ex:
+                active += float(row.get("contribution") or 1.0)
+        raw[cat] = active
+        contribs[cat] = rows_out
+        if excl_ids & {
+            str(r.get("oracle_id") or "") for r in rows_in if r.get("oracle_id")
+        }:
+            adjusted.append(cat)
+
+    combo_excl = excl.get("combo", set())
+    combo_details_out: list[dict[str, Any]] = []
+    combo_raw = 0.0
+    combo_contrib_rows: list[dict[str, Any]] = []
+    for detail in analysis.combo_details or []:
+        vid = str(detail.get("variant_id") or "")
+        is_ex = bool(vid and vid in combo_excl)
+        annotated = dict(detail)
+        annotated["excluded"] = is_ex
+        combo_details_out.append(annotated)
+        weight = float(detail.get("weight") or 0.0)
+        if not is_ex:
+            combo_raw += weight
+        combo_contrib_rows.append(
+            {
+                "name": detail.get("produces") or "Combo",
+                "qty": detail.get("n_pieces") or detail.get("n_cards") or 0,
+                "tags": [
+                    f"MV {float(detail.get('total_mv') or 0):.1f}",
+                    f"bracket {detail.get('bracketTag')}",
+                ],
+                "contribution": weight,
+                "image": (
+                    (detail.get("card_rows") or [{}])[0].get("image")
+                    if detail.get("card_rows")
+                    else None
+                ),
+                "combo": annotated,
+                "oracle_id": vid,  # exclusion id for combo rows
+                "variant_id": vid,
+                "excluded": is_ex,
+            }
+        )
+    raw["combo"] = combo_raw
+    contribs["combo"] = combo_contrib_rows
+    if combo_excl & {
+        str(d.get("variant_id") or "") for d in (analysis.combo_details or [])
+    }:
+        adjusted.append("combo")
+
+    for cat in CATEGORY_ORDER:
+        raw.setdefault(cat, float(analysis.raw_scores.get(cat, 0.0)))
+        contribs.setdefault(cat, list(analysis.category_contributions.get(cat) or []))
+
+    return raw, contribs, combo_details_out, adjusted
 
 
 def commander_oracle_id_set(
@@ -175,6 +307,7 @@ def commander_oracle_from_doc(doc: dict[str, Any], *, fallback_name: str = "") -
 
 def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
     analysis = DeckAnalysis(deck=deck)
+    analysis.deck_key = deck_content_key(deck)
     analysis.notes.extend(list(deck.notes))
 
     names = deck.all_names
@@ -521,7 +654,15 @@ def relative_pod_scores(
     analyses: list[DeckAnalysis],
     *,
     weights: dict[str, float] | None = None,
+    exclusions_by_deck: Mapping[str, Mapping[str, Collection[str]]] | None = None,
 ) -> list[dict[str, Any]]:
+    """Share-of-leader pod scores.
+
+    ``exclusions_by_deck`` maps ``deck_key → category → oracle_id|variant_id`` sets.
+    Exclusions are applied here (not inside ``analyze_deck``) so Mongo analysis can
+    stay cached on deck content alone; pass ``freeze_exclusions(...)`` into any
+    cache key that wraps this function.
+    """
     if not analyses:
         return []
 
@@ -532,9 +673,31 @@ def relative_pod_scores(
             if k in wmap:
                 wmap[k] = float(v)
 
-    base_by_deck: list[dict[str, float]] = [{} for _ in analyses]
+    excl_norm = _normalize_exclusions(exclusions_by_deck)
+
+    effective: list[dict[str, Any]] = []
+    for analysis in analyses:
+        key = analysis.deck_key or deck_content_key(analysis.deck)
+        raw, contribs, combo_details, adjusted_cats = apply_exclusions_to_analysis(
+            analysis, excl_norm.get(key)
+        )
+        effective.append(
+            {
+                "analysis": analysis,
+                "deck_key": key,
+                "raw": raw,
+                "contribs": contribs,
+                "combo_details": combo_details,
+                "adjusted_cats": adjusted_cats,
+                "exclusion_count": sum(
+                    len(ids) for ids in excl_norm.get(key, {}).values()
+                ),
+            }
+        )
+
+    base_by_deck: list[dict[str, float]] = [{} for _ in effective]
     for cat in cats:
-        vals = [a.raw_scores.get(cat, 0.0) for a in analyses]
+        vals = [float(e["raw"].get(cat, 0.0)) for e in effective]
         shares = _share_of_leader(vals)
         for i, s in enumerate(shares):
             base_by_deck[i][cat] = s * 100.0
@@ -542,7 +705,8 @@ def relative_pod_scores(
     mults = opponent_multipliers(base_by_deck)
 
     results: list[dict[str, Any]] = []
-    for i, analysis in enumerate(analyses):
+    for i, packed in enumerate(effective):
+        analysis: DeckAnalysis = packed["analysis"]
         base = base_by_deck[i]
         mult = mults[i]
         adjusted = {c: base[c] * mult[c] for c in cats}
@@ -573,6 +737,11 @@ def relative_pod_scores(
         ]
         if bumped:
             reasons.append("Opponent pressure: " + ", ".join(bumped[:6]))
+        if packed["adjusted_cats"]:
+            reasons.append(
+                "Tagger exclusions applied: "
+                + ", ".join(CATEGORY_LABELS[c] for c in packed["adjusted_cats"])
+            )
         if analysis.combos:
             reasons.append(f"{len(analysis.combos)} contained combo variant(s) found.")
         if analysis.unresolved:
@@ -581,16 +750,20 @@ def relative_pod_scores(
         results.append(
             {
                 "name": analysis.deck.name,
+                "deck_key": packed["deck_key"],
                 "commanders": analysis.deck.commanders,
                 "overall": overall,
                 "category_scores": adjusted,
                 "category_scores_base": base,
                 "opponent_multipliers": mult,
-                "raw": dict(analysis.raw_scores),
+                "raw": dict(packed["raw"]),
+                "raw_unadjusted": dict(analysis.raw_scores),
                 "category_cards": analysis.category_cards,
-                "category_contributions": analysis.category_contributions,
+                "category_contributions": packed["contribs"],
                 "combos": analysis.combos,
-                "combo_details": analysis.combo_details,
+                "combo_details": packed["combo_details"],
+                "adjusted_categories": list(packed["adjusted_cats"]),
+                "exclusion_count": int(packed["exclusion_count"]),
                 "unresolved": analysis.unresolved,
                 "color_identity": analysis.color_identity,
                 "avg_cmc": analysis.avg_cmc,

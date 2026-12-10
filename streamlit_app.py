@@ -11,7 +11,11 @@ from mtg_app.categories import CATEGORY_LABELS, CATEGORY_ORDER, CATEGORY_WEIGHTS
 from mtg_app.db import ConfigError, get_db
 from mtg_app.deck_import import ImportError_, deck_from_input
 from mtg_app.samples import sample_meta, sample_names, sample_text
-from mtg_app.scoring import analyze_deck, relative_pod_scores
+from mtg_app.scoring import (
+    analyze_deck,
+    freeze_exclusions,
+    relative_pod_scores,
+)
 
 st.set_page_config(
     page_title="Commander pod rater",
@@ -524,6 +528,54 @@ div[data-testid="stVegaLiteChart"] {
   display: block; font-size: 0.86rem; line-height: 1.25; color: var(--ink);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.contrib-card.excluded {
+  opacity: 0.55;
+  filter: grayscale(0.35);
+}
+.contrib-card.excluded .meta strong {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.contrib-excl-badge {
+  display: inline-block; margin-left: 0.35rem;
+  font-size: 0.65rem; font-weight: 800; letter-spacing: 0.04em;
+  text-transform: uppercase; padding: 0.12rem 0.4rem; border-radius: 999px;
+  color: #FECACA; background: rgba(248, 113, 113, 0.18);
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  vertical-align: middle;
+}
+.contrib-row-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.35rem;
+  align-items: stretch;
+  margin-bottom: 0.35rem;
+}
+.contrib-row-wrap .contrib-card { margin: 0; }
+.excl-chip-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem;
+  margin: 0 0 0.65rem;
+}
+.excl-chip {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  padding: 0.28rem 0.7rem; border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  background: rgba(251, 191, 36, 0.12);
+  color: #FBBF24; font-size: 0.78rem; font-weight: 700;
+}
+.score-adj-tag {
+  display: inline-block; margin-left: 0.3rem;
+  font-size: 0.65rem; font-weight: 800; letter-spacing: 0.04em;
+  text-transform: uppercase; color: #FBBF24;
+}
+.combo-row.excluded {
+  opacity: 0.55;
+  filter: grayscale(0.3);
+}
+.combo-row.excluded .produces {
+  text-decoration: line-through;
+  color: var(--muted);
+}
 .contrib-card .meta .tags {
   color: var(--muted); font-size: 0.72rem; margin-top: 0.25rem;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
@@ -732,27 +784,99 @@ def _card_tip_markup(card: dict) -> str:
     )
 
 
+def _render_card_exclusions(
+    rows: list[dict], *, deck_key: str, category: str
+) -> None:
+    """Contributor cards with compact exclude/restore controls."""
+    for i, row in enumerate(rows):
+        oid = str(row.get("oracle_id") or "")
+        if not oid:
+            st.html(_contrib_card_html(row))
+            continue
+        excluded = bool(row.get("excluded"))
+        left, right = st.columns([8.6, 1.4], gap="small")
+        with left:
+            st.html(_contrib_card_html(row))
+        with right:
+            st.button(
+                "Restore" if excluded else "Exclude",
+                key=f"excl_{deck_key}_{category}_{oid}",
+                type="tertiary",
+                width="stretch",
+                on_click=_toggle_exclusion,
+                args=(deck_key, category, oid),
+                help=(
+                    "Restore this card to the category signal"
+                    if excluded
+                    else "Exclude this card from this category only"
+                ),
+            )
+
+
+def _render_combo_exclusions(combos: list[dict], *, deck_key: str) -> None:
+    """Combo rows with compact exclude/restore controls."""
+    if not combos:
+        return
+    for combo in combos:
+        vid = str(combo.get("variant_id") or "")
+        excluded = bool(combo.get("excluded"))
+        left, right = st.columns([8.6, 1.4], gap="small")
+        with left:
+            st.html(_combo_row_html(combo))
+        with right:
+            if not vid:
+                st.caption("—")
+                continue
+            st.button(
+                "Restore" if excluded else "Exclude",
+                key=f"excl_{deck_key}_combo_{vid}",
+                type="tertiary",
+                width="stretch",
+                on_click=_toggle_exclusion,
+                args=(deck_key, "combo", vid),
+                help=(
+                    "Restore this combo to Combo potential"
+                    if excluded
+                    else "Exclude this combo from Combo potential"
+                ),
+            )
+
+
+def _contrib_card_html(row: dict) -> str:
+    tags = ", ".join(row.get("tags") or []) or "—"
+    qty = row.get("qty") or 1
+    qty_bit = f" ×{qty}" if qty > 1 else ""
+    img = _esc(row.get("image") or "")
+    name = _esc(row.get("name") or "")
+    excluded = bool(row.get("excluded"))
+    cls = "contrib-card excluded" if excluded else "contrib-card"
+    badge = (
+        '<span class="contrib-excl-badge">Excluded</span>' if excluded else ""
+    )
+    contrib_bit = (
+        "excluded"
+        if excluded
+        else f"+{row.get('contribution', 1):.0f}"
+    )
+    img_block = (
+        f'<div class="thumb-wrap"><img class="contrib-thumb" src="{img}" alt="{name}"/></div>'
+        if img
+        else '<div class="thumb-wrap"></div>'
+    )
+    return (
+        f'<div class="{cls}" data-card-hover="1">'
+        f"{img_block}"
+        f'<div class="meta"><strong>{name}{qty_bit}</strong>{badge}'
+        f'<div class="tags">{_esc(tags)} · {contrib_bit}</div></div>'
+        f"{_card_tip_markup(row)}"
+        f"</div>"
+    )
+
+
 def _contrib_rows_html(rows: list[dict]) -> str:
     bits = ['<div class="contrib-grid">']
     for row in rows:
-        tags = ", ".join(row.get("tags") or []) or "—"
-        qty = row.get("qty") or 1
-        qty_bit = f" ×{qty}" if qty > 1 else ""
-        img = _esc(row.get("image") or "")
-        name = _esc(row.get("name") or "")
-        img_block = (
-            f'<div class="thumb-wrap"><img class="contrib-thumb" src="{img}" alt="{name}"/></div>'
-            if img
-            else '<div class="thumb-wrap"></div>'
-        )
-        bits.append(
-            f'<div class="contrib-card" data-card-hover="1">'
-            f"{img_block}"
-            f'<div class="meta"><strong>{name}{qty_bit}</strong>'
-            f'<div class="tags">{_esc(tags)} · +{row.get("contribution", 1):.0f}</div></div>'
-            f"{_card_tip_markup(row)}"
-            f"</div>"
-        )
+        bits.append(_contrib_card_html(row))
     bits.append("</div>")
     return "".join(bits)
 
@@ -775,6 +899,59 @@ def _combo_thumb_html(piece: dict) -> str:
     )
 
 
+def _combo_row_html(combo: dict) -> str:
+    produces = _esc(combo.get("produces") or "Combo")
+    extras = [
+        _esc(p)
+        for p in (combo.get("produces_all") or [])[1:3]
+        if p and str(p) != combo.get("produces")
+    ]
+    produces_bit = produces
+    if extras:
+        produces_bit += (
+            f' <span style="color:#64748B;font-weight:600;">(+{len(extras)} more)</span>'
+        )
+    weight = float(combo.get("weight") or 0.0)
+    n_cards = int(combo.get("n_cards") or 0)
+    n_cmd = int(combo.get("n_commanders") or 0)
+    includes_cmd = bool(combo.get("includes_commander")) or n_cmd > 0
+    excluded = bool(combo.get("excluded"))
+    if not n_cards and not includes_cmd:
+        n_cards = len(combo.get("card_rows") or [])
+    if includes_cmd:
+        card_count_label = (
+            f"<b>{n_cards}</b> card{'s' if n_cards != 1 else ''} + commander"
+        )
+    else:
+        card_count_label = f"<b>{n_cards}</b> cards"
+    total_mv = float(combo.get("total_mv") or 0.0)
+    bracket = _esc(combo.get("bracketTag") or "—")
+    pop = combo.get("popularity", 0)
+    card_names = combo.get("card_names") or [
+        (p.get("name") or "?") for p in (combo.get("card_rows") or [])
+    ]
+    cards_line = " · ".join(_esc(n) for n in card_names)
+    thumbs = "".join(_combo_thumb_html(p) for p in (combo.get("card_rows") or []))
+    row_cls = "combo-row excluded" if excluded else "combo-row"
+    badge = '<span class="contrib-excl-badge">Excluded</span>' if excluded else ""
+    return (
+        f'<div class="{row_cls}">'
+        '<div class="combo-row-head">'
+        f'<div class="produces">{produces_bit}{badge}</div>'
+        '<div class="stats">'
+        f"<span>weight <b>{weight:.4f}</b></span>"
+        f"<span>{card_count_label}</span>"
+        f"<span>MV <b>{total_mv:.1f}</b></span>"
+        f"<span>bracket <b>{bracket}</b></span>"
+        f"<span>pop <b>{_esc(pop)}</b></span>"
+        "</div>"
+        f'<div class="combo-card-names">{cards_line}</div>'
+        "</div>"
+        f'<div class="combo-thumbs">{thumbs}</div>'
+        "</div>"
+    )
+
+
 def _combo_list_html(combos: list[dict]) -> str:
     """Compact combo rows: produces + weight/count/MV + small card thumbs."""
     if not combos:
@@ -784,57 +961,11 @@ def _combo_list_html(combos: list[dict]) -> str:
             "<p>No combo lines resolved for this deck in the current pod.</p>"
             "</div>"
         )
-    bits = ['<div class="combo-list">']
-    for combo in combos:
-        produces = _esc(combo.get("produces") or "Combo")
-        extras = [
-            _esc(p)
-            for p in (combo.get("produces_all") or [])[1:3]
-            if p and str(p) != combo.get("produces")
-        ]
-        produces_bit = produces
-        if extras:
-            produces_bit += f' <span style="color:#64748B;font-weight:600;">(+{len(extras)} more)</span>'
-        weight = float(combo.get("weight") or 0.0)
-        n_cards = int(combo.get("n_cards") or 0)
-        n_cmd = int(combo.get("n_commanders") or 0)
-        includes_cmd = bool(combo.get("includes_commander")) or n_cmd > 0
-        if not n_cards and not includes_cmd:
-            n_cards = len(combo.get("card_rows") or [])
-        if includes_cmd:
-            card_count_label = (
-                f"<b>{n_cards}</b> card{'s' if n_cards != 1 else ''} + commander"
-            )
-        else:
-            card_count_label = f"<b>{n_cards}</b> cards"
-        total_mv = float(combo.get("total_mv") or 0.0)
-        bracket = _esc(combo.get("bracketTag") or "—")
-        pop = combo.get("popularity", 0)
-        card_names = combo.get("card_names") or [
-            (p.get("name") or "?") for p in (combo.get("card_rows") or [])
-        ]
-        cards_line = " · ".join(_esc(n) for n in card_names)
-        thumbs = "".join(
-            _combo_thumb_html(p) for p in (combo.get("card_rows") or [])
-        )
-        bits.append(
-            '<div class="combo-row">'
-            '<div class="combo-row-head">'
-            f'<div class="produces">{produces_bit}</div>'
-            '<div class="stats">'
-            f"<span>weight <b>{weight:.4f}</b></span>"
-            f"<span>{card_count_label}</span>"
-            f"<span>MV <b>{total_mv:.1f}</b></span>"
-            f"<span>bracket <b>{bracket}</b></span>"
-            f"<span>pop <b>{_esc(pop)}</b></span>"
-            "</div>"
-            f'<div class="combo-card-names">{cards_line}</div>'
-            "</div>"
-            f'<div class="combo-thumbs">{thumbs}</div>'
-            "</div>"
-        )
-    bits.append("</div>")
-    return "".join(bits)
+    return (
+        '<div class="combo-list">'
+        + "".join(_combo_row_html(c) for c in combos)
+        + "</div>"
+    )
 
 
 def _commander_oracle_html(d: dict) -> str:
@@ -1766,8 +1897,55 @@ def _init_state() -> None:
     ss.setdefault("workspace", ss.get("workspace_seg", "Compare"))
     ss.setdefault("mongo_ok", False)
     ss.setdefault("mongo_msg", "")
+    # deck_key -> category -> list[oracle_id|variant_id]
+    ss.setdefault("category_exclusions", {})
     for c in CAT_ORDER:
         ss.setdefault(f"w_{c}", DEFAULT_WEIGHTS[c])
+
+
+def _exclusions_by_deck() -> dict[str, dict[str, list[str]]]:
+    store = st.session_state.setdefault("category_exclusions", {})
+    # Ensure nested dict shape
+    cleaned: dict[str, dict[str, list[str]]] = {}
+    for deck_key, cats in (store or {}).items():
+        for cat, ids in (cats or {}).items():
+            vals = [str(x) for x in (ids or []) if x]
+            if vals:
+                cleaned.setdefault(str(deck_key), {})[str(cat)] = vals
+    st.session_state.category_exclusions = cleaned
+    return cleaned
+
+
+def _total_exclusion_count() -> int:
+    return sum(
+        len(ids)
+        for cats in _exclusions_by_deck().values()
+        for ids in cats.values()
+    )
+
+
+def _toggle_exclusion(deck_key: str, category: str, item_id: str) -> None:
+    """on_click: toggle one card/combo exclusion for a deck+category."""
+    if not deck_key or not category or not item_id:
+        return
+    store = st.session_state.setdefault("category_exclusions", {})
+    cats = store.setdefault(str(deck_key), {})
+    ids = list(cats.get(str(category)) or [])
+    sid = str(item_id)
+    if sid in ids:
+        ids = [x for x in ids if x != sid]
+    else:
+        ids.append(sid)
+    if ids:
+        cats[str(category)] = ids
+    else:
+        cats.pop(str(category), None)
+    if not cats:
+        store.pop(str(deck_key), None)
+
+
+def _reset_all_exclusions() -> None:
+    st.session_state.category_exclusions = {}
 
 
 def _current_weights() -> dict[str, float]:
@@ -2075,6 +2253,29 @@ def _analyze_pod(deck_inputs: list[dict]) -> None:
     st.rerun()
 
 
+def _render_exclusion_chip() -> None:
+    n = _total_exclusion_count()
+    if n <= 0:
+        return
+    left, right = st.columns([4.2, 1.1], vertical_alignment="center")
+    with left:
+        st.html(
+            f'<div class="excl-chip-bar"><span class="excl-chip">'
+            f"{n} exclusion{'s' if n != 1 else ''} applied</span>"
+            "<span style='color:#94A3B8;font-size:0.8rem;'>"
+            "Scores, ranking, and charts use the adjusted tagger signal.</span></div>"
+        )
+    with right:
+        st.button(
+            "Reset all",
+            key="reset_all_exclusions",
+            type="tertiary",
+            width="stretch",
+            on_click=_reset_all_exclusions,
+            help="Clear every category exclusion for this session",
+        )
+
+
 def _render_leaderboard(pod: list[dict], colors: list[str]) -> None:
     st.markdown("##### :material/emoji_events: Pod ranking")
     _migrate_workspace_seg()
@@ -2261,14 +2462,17 @@ def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
                 st.html(oracle_html)
             else:
                 st.caption("No oracle text available.")
+        adjusted_set = set(d.get("adjusted_categories") or [])
         raw_tbl = pd.DataFrame(
             [
                 {
-                    "Category": CATEGORY_LABELS[k],
+                    "Category": CATEGORY_LABELS[k]
+                    + (" †" if k in adjusted_set else ""),
                     "Raw": round(d["raw"][k], 3),
                     "Base": round(d["category_scores_base"][k], 1),
                     "× pod": round(d["opponent_multipliers"][k], 2),
                     "Score": round(d["category_scores"][k], 1),
+                    "Adjusted": "yes" if k in adjusted_set else "",
                     "Contribs": len(
                         (d.get("category_contributions") or {}).get(k) or []
                     ),
@@ -2288,6 +2492,8 @@ def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
         )
 
     contribs = d.get("category_contributions") or {}
+    adjusted_cats = set(d.get("adjusted_categories") or [])
+    deck_key = str(d.get("deck_key") or "")
     cat_options = CAT_ORDER
     default_cat = st.session_state.selected_category
     if default_cat not in cat_options:
@@ -2300,12 +2506,16 @@ def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
 
     if "detail_cat_pills" not in st.session_state:
         st.session_state.detail_cat_pills = default_cat
+
+    def _pill_label(k: str) -> str:
+        n = len(contribs.get(k) or [])
+        adj = " · adj" if k in adjusted_cats else ""
+        return f"{CATEGORY_LABELS[k]} · {n}{adj}"
+
     picked_cat = st.pills(
         "Category contributors",
         options=cat_options,
-        format_func=lambda k: (
-            f"{CATEGORY_LABELS[k]} · {len(contribs.get(k) or [])}"
-        ),
+        format_func=_pill_label,
         selection_mode="single",
         key="detail_cat_pills",
         required=True,
@@ -2313,12 +2523,22 @@ def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
     )
     cat = picked_cat or st.session_state.get("selected_category", default_cat)
     rows = contribs.get(cat) or []
+    active_n = sum(1 for r in rows if not r.get("excluded"))
+    excl_n = sum(1 for r in rows if r.get("excluded"))
 
     with st.container(border=True):
-        st.markdown(
-            f"**{CATEGORY_LABELS[cat]}** · {len(rows)} "
-            f"{'combo' if cat == 'combo' else 'card'}"
-            f"{'' if len(rows) == 1 else 's'}"
+        adj_bit = (
+            ' <span class="score-adj-tag">adjusted</span>'
+            if cat in adjusted_cats
+            else ""
+        )
+        st.html(
+            f"<div style='margin:0 0 0.55rem;'><strong>{_esc(CATEGORY_LABELS[cat])}</strong>"
+            f"{adj_bit}"
+            f" · {active_n} active"
+            f"{f' · {excl_n} excluded' if excl_n else ''}"
+            f" · exclude miscategorized "
+            f"{'combos' if cat == 'combo' else 'cards'}</div>"
         )
         if not rows:
             st.html(
@@ -2328,9 +2548,9 @@ def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
                 "</div>"
             )
         elif cat == "combo":
-            st.html(_combo_list_html(d.get("combo_details") or []))
+            _render_combo_exclusions(d.get("combo_details") or [], deck_key=deck_key)
         else:
-            st.html(_contrib_rows_html(rows))
+            _render_card_exclusions(rows, deck_key=deck_key, category=cat)
 
     if d.get("unresolved"):
         st.warning(
@@ -2388,12 +2608,18 @@ def main() -> None:
         return
 
     weights = _current_weights()
-    pod = relative_pod_scores(analyses, weights=weights)
+    exclusions = _exclusions_by_deck()
+    # freeze_exclusions keeps any future cache key stable with the exclusion set.
+    _ = freeze_exclusions(exclusions)
+    pod = relative_pod_scores(
+        analyses, weights=weights, exclusions_by_deck=exclusions
+    )
     colors = [DECK_COLORS[i % len(DECK_COLORS)] for i in range(len(pod))]
 
     if st.session_state.selected_deck_idx >= len(pod):
         st.session_state.selected_deck_idx = 0
 
+    _render_exclusion_chip()
     _render_leaderboard(pod, colors)
 
     _migrate_workspace_seg()

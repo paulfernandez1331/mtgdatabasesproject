@@ -106,6 +106,15 @@ Validation still requires **≥ 2 resolved cards total** in the variant (the com
 Cheap compact combos (e.g. Thassa’s Oracle + Demonic Consultation, MV≈3) dominate; expensive 5-card piles (MV≈18) are tiny.  
 **Category weight for combo defaults to 1.0** (equal to other categories); users can change all weights in the sidebar.
 
+### Tagger exclusions (session)
+
+In **Deck detail → category contributors**, the user can exclude a miscategorized card (or a combo line) from **one category only**.
+
+- Excluded rows stay visible (greyed / struck-through + **Excluded** badge) with one-click **Restore**.
+- Exclusion key: `deck_key` (content hash of commanders + mainboard) + category + `oracle_id` (or combo `variant_id`). Survives re-rate while that deck is unchanged; Mongo stays read-only.
+- Applied in `relative_pod_scores(..., exclusions_by_deck=…)` so raw signals, share-of-leader, opponent pressure, overall, ranking, radar/heatmap/bars, and banners all recompute. `freeze_exclusions(...)` is the hashable cache key companion.
+- Session chip shows **N exclusions applied** with **Reset all**; category pills / score table mark affected categories as **adjusted**.
+
 ### Opponent pressure
 
 After share-of-leader scores, multiply selected categories by a **0.75–1.25** factor from mean opponent strengths (e.g. wipes up vs go-wide; interaction/silence/protection up vs combo; recursion up vs wipes/removal; **stax up vs combo only**). Shown as **vs this pod** badges. No win probabilities or head-to-head matrices.
