@@ -173,14 +173,69 @@ div[data-testid="stToolbar"] { display: none; }
   background: #0B0F14;
   transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
 }
-.deck-banner:hover {
+.deck-banner.clickable { cursor: pointer; }
+.deck-banner.clickable:hover {
   transform: translateY(-3px);
   box-shadow: 0 20px 44px rgba(0, 0, 0, 0.55), 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
   border-color: color-mix(in srgb, var(--accent) 55%, #243041);
 }
+.deck-banner.clickable:hover .deck-banner-arts .deck-banner-art {
+  transform: scale(1.04);
+}
+.deck-banner-arts .deck-banner-art {
+  transition: transform 0.28s ease;
+}
 .deck-banner.selected {
   border-color: color-mix(in srgb, var(--accent) 70%, #fff);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent), 0 18px 40px rgba(0,0,0,0.5);
+}
+/* Ranking card: transparent button overlays the banner (same on_click as Details). */
+[class*="st-key-rank_card_"] {
+  position: relative !important;
+}
+[class*="st-key-banner_select_"] {
+  position: absolute !important;
+  top: 0; left: 0; right: 0;
+  z-index: 6;
+  margin: 0 !important;
+  padding: 0 !important;
+  aspect-ratio: 2.7 / 1;
+  height: auto !important;
+  max-height: none !important;
+}
+[class*="st-key-banner_select_"] > div,
+[class*="st-key-banner_select_"] [data-testid="stButton"],
+[class*="st-key-banner_select_"] button {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  margin: 0 !important;
+}
+[class*="st-key-banner_select_"] button {
+  opacity: 0 !important;
+  cursor: pointer !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: transparent !important;
+}
+[class*="st-key-banner_select_"] button:hover,
+[class*="st-key-banner_select_"] button:focus,
+[class*="st-key-banner_select_"] button:active {
+  opacity: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+/* When the rank card itself is hovered, keep the banner lift even if
+   the pointer is over the invisible overlay button. */
+[class*="st-key-rank_card_"]:hover .deck-banner.clickable {
+  transform: translateY(-3px);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.55), 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 55%, #243041);
+}
+[class*="st-key-rank_card_"]:hover .deck-banner.clickable .deck-banner-arts .deck-banner-art {
+  transform: scale(1.04);
 }
 .deck-banner.detail { aspect-ratio: 21 / 9; margin-bottom: 0.75rem; }
 .deck-banner.compact { aspect-ratio: 2.7 / 1; }
@@ -1330,6 +1385,9 @@ def _deck_banner_html(
         cls += " compact"
     if selected:
         cls += " selected"
+    # Ranking banners are clickable (transparent button overlay); detail header is not.
+    if compact and not detail:
+        cls += " clickable"
     if len(art_urls) >= 2:
         arts_html = f"""
 <div class="deck-banner-arts">
@@ -1789,9 +1847,11 @@ def _render_leaderboard(pod: list[dict], colors: list[str]) -> None:
     for idx, (col, d, color) in enumerate(zip(cols, pod, colors)):
         selected = int(st.session_state.selected_deck_idx) == idx
         with col:
-            below = f'<div class="below">{_vs_badges_html(d, limit=3)}</div>'
-            st.html(
-                f"""
+            # Keyed container so CSS can overlay a transparent full-banner button.
+            with st.container(key=f"rank_card_{idx}"):
+                below = f'<div class="below">{_vs_badges_html(d, limit=3)}</div>'
+                st.html(
+                    f"""
 <div class="score-card">
   {_deck_banner_html(
       d, color=color, rank=idx + 1, detail=False, selected=selected, compact=True
@@ -1799,16 +1859,26 @@ def _render_leaderboard(pod: list[dict], colors: list[str]) -> None:
   {below}
 </div>
 """
-            )
-            # on_click mutates workspace_seg BEFORE widgets instantiate (fixes crash).
-            st.button(
-                "Selected" if selected else "Details",
-                key=f"select_deck_{idx}",
-                width="stretch",
-                type="primary" if selected else "secondary",
-                on_click=_select_deck,
-                args=(idx,),
-            )
+                )
+                # Invisible hit-target over the banner art (same stable on_click path).
+                st.button(
+                    f"Open {d.get('name') or 'deck'} detail",
+                    key=f"banner_select_{idx}",
+                    width="stretch",
+                    type="tertiary",
+                    on_click=_select_deck,
+                    args=(idx,),
+                    help=f"Open deck detail for {d.get('name') or 'this deck'}",
+                )
+                # Visible control — same callback as the banner overlay.
+                st.button(
+                    "Selected" if selected else "Details",
+                    key=f"select_deck_{idx}",
+                    width="stretch",
+                    type="primary" if selected else "secondary",
+                    on_click=_select_deck,
+                    args=(idx,),
+                )
 
     # Prominent tab bar attached to the content it controls (below banners).
     workspace = st.segmented_control(
