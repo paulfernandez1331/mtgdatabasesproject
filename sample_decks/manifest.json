@@ -163,5 +163,65 @@
     "source": "Archidekt 1100027",
     "archetype": "stax",
     "kind": "community"
+  },
+  {
+    "slug": "unshackled-by-compassion",
+    "name": "Unshackled by Compassion",
+    "file": "sample_decks/unshackled-by-compassion.txt",
+    "commanders": [
+      "Belbe, Corrupted Observer"
+    ],
+    "total_cards": 100,
+    "unresolved": [],
+    "source": "Archidekt 25018603",
+    "archetype": "golgari",
+    "kind": "community",
+    "colors": "Golgari",
+    "url": "https://archidekt.com/decks/25018603/unshackled_by_compassion"
+  },
+  {
+    "slug": "seven-drop-tribal",
+    "name": "Seven Drop Tribal",
+    "file": "sample_decks/seven-drop-tribal.txt",
+    "commanders": [
+      "Maelstrom Wanderer"
+    ],
+    "total_cards": 100,
+    "unresolved": [],
+    "source": "Archidekt 7129505",
+    "archetype": "temur",
+    "kind": "community",
+    "colors": "Temur",
+    "url": "https://archidekt.com/decks/7129505/seven_drop_tribal"
+  },
+  {
+    "slug": "the-menagerie",
+    "name": "The Menagerie",
+    "file": "sample_decks/the-menagerie.txt",
+    "commanders": [
+      "Dihada, Binder of Wills"
+    ],
+    "total_cards": 100,
+    "unresolved": [],
+    "source": "Archidekt 7129311",
+    "archetype": "mardu",
+    "kind": "community",
+    "colors": "Mardu",
+    "url": "https://archidekt.com/decks/7129311/the_menagerie"
+  },
+  {
+    "slug": "stackwarts-school-of-magecraft-and-wizardry",
+    "name": "Stackwarts School of Magecraft and Wizardry",
+    "file": "sample_decks/stackwarts-school-of-magecraft-and-wizardry.txt",
+    "commanders": [
+      "Jadzi, Oracle of Arcavios // Journey to the Oracle"
+    ],
+    "total_cards": 100,
+    "unresolved": [],
+    "source": "Archidekt 7129670",
+    "archetype": "simic",
+    "kind": "community",
+    "colors": "Simic",
+    "url": "https://archidekt.com/decks/7129670/stackwarts_school_of_magecraft_and_wizardry"
   }
 ]

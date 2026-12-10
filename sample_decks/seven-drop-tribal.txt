@@ -1,0 +1,95 @@
+# Source: Archidekt 7129505
+# name: Seven Drop Tribal
+Commander
+1 Maelstrom Wanderer
+
+Deck
+1 Aesi, Tyrant of Gyre Strait
+1 Arcane Signet
+1 Ashaya, Soul of the Wild
+1 Beast Within
+1 Birds of Paradise
+1 Blatant Thievery
+1 Bonny Pall, Clearcutter
+1 Breeding Pool
+1 Castle Garenbrig
+1 Chaos Warp
+1 Cinder Glade
+1 Command Tower
+1 Cryptic Command
+1 Cultivate
+1 Decimate
+1 Disaster Radius
+1 Drakuseth, Maw of Flames
+1 Dreamroot Cascade
+1 Etali, Primal Conqueror // Etali, Primal Sickness
+1 Exotic Orchard
+1 Fabled Passage
+1 Farseek
+1 Fiendish Duo
+7 Forest
+1 Frontier Bivouac
+1 Garruk's Packleader
+1 Garruk's Uprising
+1 Genesis Ultimatum
+1 Goreclaw, Terror of Qal Sisma
+1 Gwenna, Eyes of Gaea
+1 Hinterland Harbor
+3 Island
+1 Jin-Gitaxias, Progress Tyrant
+1 Joraga Treespeaker
+1 Karlach, Fury of Avernus
+1 Karplusan Forest
+1 Ketria Triome
+1 Kiora, Behemoth Beckoner
+1 Klauth, Unrivaled Ancient
+1 Kodama of the East Tree
+1 Kodama's Reach
+1 Kogla, the Titan Ape
+1 Lotus Cobra
+1 Monstrous Vortex
+1 Moraug, Fury of Akoum
+1 Mosswort Bridge
+3 Mountain
+1 Mystic Confluence
+1 Nature's Lore
+1 Nexus of Fate
+1 Nissa, Ascended Animist
+1 Nyxbloom Ancient
+1 Ojer Kaslem, Deepest Growth // Temple of Cultivation
+1 Omnath, Locus of Rage
+1 Oracle of Mul Daya
+1 Outcaster Trailblazer
+1 Pathbreaker Ibex
+1 Rampaging Baloths
+1 Rampant Growth
+1 Ranger's Path
+1 Reality Shift
+1 Rejuvenating Springs
+1 Rimewood Falls
+1 Rockfall Vale
+1 Rootbound Crag
+1 Sakura-Tribe Elder
+1 Sanctum of Eternity
+1 Sarkhan's Unsealing
+1 Scroll Rack
+1 Selvala's Stampede
+1 Selvala, Heart of the Wilds
+1 Shaman of Forgotten Ways
+1 Sheltered Thicket
+1 Skyshroud Claim
+1 Sol Ring
+1 Somberwald Sage
+1 Spinerock Knoll
+1 Spire Garden
+1 Stomping Ground
+1 Temple of the False God
+1 Temur Ascendancy
+1 Temur Sabertooth
+1 Terror of the Peaks
+1 Three Visits
+1 Training Center
+1 Turntimber Symbiosis // Turntimber, Serpentine Wood
+1 Wood Elves
+1 World War Hulk
+1 Yavimaya Coast

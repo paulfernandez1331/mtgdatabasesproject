@@ -1,0 +1,105 @@
+# Source: Archidekt 7129311
+# name: The Menagerie
+Commander
+1 Dihada, Binder of Wills
+
+Deck
+1 Anguished Unmaking
+1 Arbaaz Mir
+1 Arcane Signet
+1 Arid Mesa
+1 Aurelia, the Warleader
+1 Battlefield Forge
+1 Black Cat, Cunning Thief
+1 Black Widow, Agile Avenger
+1 Blood Crypt
+1 Bloodstained Mire
+1 Boros Garrison
+1 Breena, the Demagogue
+1 Cadric, Soul Kindler
+1 Carmen, Cruel Skymarcher
+1 Caves of Koilos
+1 Command Tower
+1 Crackling Doom
+1 Damn
+1 Deadly Rollick
+1 Deadpool, Trading Card
+1 Deflecting Swat
+1 Eiganjo Castle
+1 Eiganjo, Seat of the Empire
+1 Embercleave
+1 Etali, Primal Storm
+1 Excalibur, Sword of Eden
+1 Exotic Orchard
+1 Feldon of the Third Path
+1 Fell the Profane // Fell Mire
+1 Fellwar Stone
+1 Gandalf the White
+1 Gimli of the Glittering Caves
+1 Gisela, Blade of Goldnight
+1 Godless Shrine
+1 Gonti's Aether Heart
+1 Great Hall of the Citadel
+1 Hall of the Bandit Lord
+1 Hammerheim
+1 Heartless Hidetsugu
+1 Honor-Worn Shaku
+1 Kaervek the Merciless
+1 Karlach, Fury of Avernus
+1 King Solomon's Frogs
+1 Layla Hassan
+1 Loki's Scepter
+1 Loran of the Third Path
+1 Lotho, Corrupt Shirriff
+1 Luxury Suite
+1 Magda, Brazen Outlaw
+1 Malik, Grim Manipulator
+1 Marsh Flats
+1 Massacre Girl
+1 Mila, Crafty Companion // Lukka, Wayward Bonder
+1 Mindslaver
+1 Mjölnir, Hammer of Thor
+1 Moira and Teshar
+1 Mount Doom
+1 Mountain
+1 Mox Amber
+1 Niv-Mizzet, Ghost Counsel
+1 Nomad Outpost
+1 Ori, Plate Stacker
+1 Orzhov Basilica
+1 Phelia, Exuberant Shepherd
+1 Pinnacle Monk // Mystic Peak
+1 Plains
+1 Plaza of Heroes
+1 Primevals' Glorious Rebirth
+1 Rakdos Joins Up
+1 Reflecting Pool
+1 Ruinous Ultimatum
+1 Sacred Foundry
+1 Savai Triome
+1 Shadowspear
+1 Shanid, Sleepers' Scourge
+1 Shinka, the Bloodsoaked Keep
+1 Shizo, Death's Storehouse
+1 Skithiryx, the Blight Dragon
+1 Sokenzan, Crucible of Defiance
+1 Sol Ring
+1 Spectator Seating
+1 Swamp
+1 Takenuma, Abandoned Mire
+1 Tataru Taru
+1 Teyo, Lightshield Expert
+1 The Kenriths' Royal Funeral
+1 The Night of the Doctor
+1 The Peregrine Dynamo
+1 The Reaver Cleaver
+1 The Warring Triad
+1 Ulamog, the Defiler
+1 Untaidake, the Cloud Keeper
+1 Urborg
+1 Urza's Ruinous Blast
+1 Vault of Champions
+1 Vito, Thorn of the Dusk Rose
+1 Will of the Abzan
+1 Witch Enchanter // Witch-Blessed Meadow
+1 Yawgmoth's Vile Offering

@@ -176,7 +176,11 @@ CATEGORY_DEFS: dict[str, dict] = {
     "interaction": {
         "label": "Interaction",
         "weight": 1.0,
-        "exact": set(),
+        # Stack interaction: counters + redirect / change-target (e.g. Deflecting Swat).
+        # Spot removal stays under removal; change-target is not removal.
+        "exact": {
+            "change-target",
+        },
         "prefixes": ("counterspell", "hate-counterspell"),
     },
     "protection": {

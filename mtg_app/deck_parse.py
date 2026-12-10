@@ -47,10 +47,11 @@ class ParsedDeck:
 
 def _clean_name(name: str) -> str:
     name = name.strip()
-    # Strip set codes / collector numbers: "Sol Ring (C21) 263" or "[C21]"
+    # Strip set codes / collector numbers: "Sol Ring (C21) 263" or "[C21]".
+    # Do NOT strip a bare trailing integer — card names like "Deep Space 9",
+    # "Spider-Man 2099", and "Pip-Boy 3000" end in digits.
     name = re.sub(r"\s*\[[^\]]+\]\s*$", "", name)
     name = re.sub(r"\s*\([^)]*\)\s*\d*\s*$", "", name)
-    name = re.sub(r"\s+\d+\s*$", "", name)  # trailing collector alone
     # Moxfield-ish tags
     name = re.sub(r"\s*#.*$", "", name)
     return name.strip()

@@ -1,0 +1,76 @@
+# Source: Archidekt 7129670
+# name: Stackwarts School of Magecraft and Wizardry
+Commander
+1 Jadzi, Oracle of Arcavios // Journey to the Oracle
+
+Deck
+1 An Offer You Can't Refuse
+1 Archmage Emeritus
+1 Baral, Chief of Compliance
+1 Beast Within
+1 Borne Upon a Wind
+1 Brain Freeze
+1 Brainstorm
+1 Breeding Pool
+1 Chatterstorm
+1 Consider
+1 Counterspell
+1 Cultivate
+1 Cyclone Summoner
+1 Cyclonic Rift
+1 Dictate of Karametra
+1 Dig Through Time
+1 Early Harvest
+1 Echo of Eons
+1 Engulf the Shore
+1 Filter Out
+1 Flusterstorm
+12 Forest
+1 Frantic Search
+1 Gitaxian Probe
+1 Gush
+1 Heartbeat of Spring
+1 Hedge Maze
+1 Helm of Awakening
+1 High Tide
+1 Hunting Pack
+19 Island
+1 Jace, Vryn's Prodigy // Jace, Telepath Unbound
+1 Kodama's Reach
+1 Mana Reflection
+1 Mind's Desire
+1 Misty Rainforest
+1 Muddle the Mixture
+1 Mystic Sanctuary
+1 Nature's Lore
+1 Nexus of Fate
+1 Nissa's Pilgrimage
+1 Obsessive Search
+1 Oversimplify
+1 Palinchron
+1 Ponder
+1 Pongify
+1 Preordain
+1 Prismatic Vista
+1 Quandrix Apprentice
+1 Resculpt
+1 Sail into the West
+1 Search for Tomorrow
+1 Skyshroud Claim
+1 Snapcaster Mage
+1 Solve the Equation
+1 Sprouting Vines
+1 Step Through
+1 Storm Cauldron
+1 Sunder
+1 Temple of the False God
+1 Three Visits
+1 Time Spiral
+1 Tishana's Tidebinder
+1 Tropical Island
+1 Turnabout
+1 Uyo, Silent Prophet
+1 Vedalken Aethermage
+1 Veil of Summer
+1 Virtue of Strength // Garenbrig Growth
+1 Windfall

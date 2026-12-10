@@ -51,17 +51,24 @@ def looks_like_commander(doc: dict[str, Any] | None) -> bool:
 
 
 def is_excluded_board_category(name: str) -> bool:
+    """Board sections that are never part of the 100-card main deck.
+
+    Archidekt also uses thematic labels like ``Tokens`` / ``ETB`` with
+    ``includedInDeck=True`` for strategy tags — those must NOT be treated as
+    board exclusions. Actual out-of-deck piles are still skipped via
+    ``includedInDeck=False`` in the importer, plus this hard set for
+    sideboard-like sections that often remain ``includedInDeck=True``.
+    """
     n = (name or "").strip().lower()
     return n in {
         "sideboard",
         "maybeboard",
         "considering",
-        "tokens",
-        "token",
-        "emblem",
-        "attractions",
         "wishlist",
         "proxy",
+        # Attractions / stickers are usually outside the main 99; keep excluded.
+        "attractions",
+        "stickers",
     }
 
 

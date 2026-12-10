@@ -2379,7 +2379,9 @@ def _collect_deck_inputs(n: int) -> list[dict]:
                     )
                     meta = sample_meta(sample)
                     arch = meta.get("archetype") or "—"
-                    st.caption(f"{arch} · {meta.get('source')}")
+                    colors = meta.get("colors")
+                    bits = [colors, arch, meta.get("source")] if colors else [arch, meta.get("source")]
+                    st.caption(" · ".join(str(b) for b in bits if b))
                 elif mode == "Paste":
                     paste = st.text_area(
                         "Decklist",

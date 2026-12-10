@@ -70,7 +70,8 @@ No database writes from the app. URI from `MONGODB_URI` / Streamlit secrets only
 ## Sample decks
 
 - **Precons** (MTGJSON official Commander Decks): Veloci-Ramp-Tor, Eldrazi Unbound, Food and Fellowship, Quick Draw.
-- **Community** (public Archidekt lists): Kinnan, Kenrith, Atraxa, Korvold, Yuriko, Rhys, Niv-Mizzet, Neyith “GRUUL STAX”, etc.
+- **Community** (public Archidekt lists): Kinnan, Kenrith, Atraxa, Korvold, Yuriko, Rhys, Niv-Mizzet, Neyith “GRUUL STAX”, plus bundled **Unshackled by Compassion** (Golgari), **Seven Drop Tribal** (Temur), **The Menagerie** (Mardu), **Stackwarts School of Magecraft and Wizardry** (Simic).
+- Manifest order keeps precons + prior community decks first so the default pod (slots 1…N) is unchanged when new samples are appended.
 - Each file under `sample_decks/` is verified at **100 cards** with **zero unresolved** names against `cards`.
 
 ## Scoring decisions (user feedback)
@@ -88,6 +89,7 @@ Raw tag signal = count of **distinct** deck cards with a matching `tag_slug`.
 
 Category mapping tweaks:
 - **Board wipes** exact slugs: `sweeper`, `multi-removal`, **`sweeper-one-sided`** (so one-sided wipe like All Is Dust counts).
+- **Interaction** = stack interaction: `counterspell*` / `hate-counterspell*` prefixes, plus exact **`change-target`** (redirects like Deflecting Swat, Bolt Bend, Imp's Mischief). Not under removal — changing a spell’s target is interaction, not spot removal.
 - **Protection** still uses `protects-*` plus `gives-protection` / `gains-protection` / `unique-protection`, but **`protects-self` is excluded** (self-only keyword protection, e.g. Stonecoil Serpent, is not board protection).
 - **Silence / flash hate** exact slugs only: `silence`, `rule-of-law`, `hate-flash`, `prevent-cast`.  
   Removed `gives-flash`, `gains-flash`, and `synergy-flash` (granting/gaining flash is not silence or flash hate).  
