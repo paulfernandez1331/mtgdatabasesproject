@@ -2231,11 +2231,16 @@ def _how_scoring_dialog() -> None:
 Scores are **relative to this pod**, not absolute EDH power ranks.
 
 1. Each deck gets a **raw signal** per category from tags / combo variants.
-2. Category score = **share of the pod leader** (`100 × raw / leader`).
-3. Opponent pressure multiplies categories by **0.75–1.25** based on what others bring
+2. Category score = **share of the pod leader** (`100 × raw / leader`).  
+   So **100 means “best in this pod at that category,”** not a fixed external scale.  
+   If nobody has any signal, everyone gets **0**.
+3. Opponent pressure then multiplies some categories by **0.75–1.25** based on what others bring
    (wipes vs go-wide; interaction / silence / protection / **stax vs combo**;
-   recursion vs wipes/removal).
-4. Overall = weighted average of adjusted category scores (Weights drawer).
+   recursion vs wipes/removal). After that step a category can sit a bit **above 100**.
+4. **Overall** (the leaderboard number next to rank) = weighted average of those
+   adjusted category scores (Weights drawer; default weight **1.0** each).  
+   Rank = highest overall first. **80 vs 60** ≈ that deck is stronger vs this pod’s
+   mix of categories, not “80/100 on a global EDH ladder.”
 
 Combo weight favors cheap, short packages. Commanders in a combo do **not**
 count toward piece-count *n* (always available in the command zone), but their
@@ -2552,6 +2557,14 @@ def _render_exclusion_chip() -> None:
 
 def _render_leaderboard(pod: list[dict], colors: list[str]) -> None:
     st.markdown("##### :material/emoji_events: Pod ranking")
+    st.caption(
+        "Scores are **relative to this pod**, not absolute power. "
+        "In each category, **100 = the strongest deck here** (share of that leader’s raw signal); "
+        "opponent pressure can nudge some categories to about **75–125**. "
+        "The big number is the **weighted average** of those category scores "
+        "(Weights drawer; defaults equal). Rank is overall, high → low. "
+        "See **Scoring** for the full method."
+    )
     _migrate_workspace_seg()
     # Clamp selection (default rank-1) before painting selected / Viewing states.
     sel = int(st.session_state.get("selected_deck_idx") or 0)
