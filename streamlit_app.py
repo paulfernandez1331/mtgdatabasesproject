@@ -20,11 +20,29 @@ from mtg_app.scoring import (
     validate_category_inclusions,
 )
 
+REPO_URL = "https://github.com/paulfernandez1331/mtgdatabasesproject"
+README_URL = f"{REPO_URL}/blob/main/README.md"
+REPORT_URL = f"{REPO_URL}/blob/main/REPORT.md"
+LIVE_URL = "https://mtgdatabasesproject.streamlit.app/"
+
 st.set_page_config(
     page_title="Commander pod rater",
     page_icon=":material/swords:",
     layout="wide",
     initial_sidebar_state="collapsed",
+    menu_items={
+        "Get help": REPO_URL,
+        "Report a bug": f"{REPO_URL}/issues",
+        "About": (
+            "### Commander Pod Rater\n"
+            "**Databases final project** — rate 2–6 Commander decks with "
+            "MongoDB tags, Spellbook combos, and relative pod scoring.\n\n"
+            f"- [GitHub repository]({REPO_URL})\n"
+            f"- [README]({README_URL})\n"
+            f"- [Final report (REPORT.md)]({REPORT_URL})\n"
+            f"- [Live app]({LIVE_URL})\n"
+        ),
+    },
 )
 
 DECK_COLORS = ["#2DD4BF", "#F59E0B", "#38BDF8", "#F472B6", "#A3E635", "#FB7185"]
@@ -95,6 +113,33 @@ div[data-testid="stToolbar"] { display: none; }
 .top-bar .brand h1 {
   font-family: Fraunces, serif; font-size: 1.85rem; font-weight: 700;
   margin: 0; letter-spacing: -0.02em; color: var(--ink);
+}
+.project-strip {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem 0.85rem;
+  margin: -0.15rem 0 0.65rem; padding: 0.4rem 0.65rem;
+  border: 1px solid rgba(36, 48, 65, 0.95);
+  border-radius: 10px;
+  background: rgba(15, 20, 28, 0.55);
+  font-size: 0.82rem; color: var(--muted); line-height: 1.35;
+}
+.project-strip .proj-label {
+  font-weight: 600; color: #CBD5E1; letter-spacing: 0.01em;
+}
+.project-strip a {
+  color: #5EEAD4; text-decoration: none; font-weight: 500;
+}
+.project-strip a:hover { text-decoration: underline; color: #99F6E4; }
+.project-strip .sep { color: #475569; user-select: none; }
+.project-footer {
+  margin: 1.4rem 0 0.4rem; padding: 0.65rem 0.15rem 0.2rem;
+  border-top: 1px solid rgba(36, 48, 65, 0.9);
+  font-size: 0.78rem; color: var(--muted); line-height: 1.4;
+}
+.project-footer a { color: #5EEAD4; text-decoration: none; }
+.project-footer a:hover { text-decoration: underline; }
+@media (max-width: 700px) {
+  .project-strip { font-size: 0.75rem; gap: 0.35rem 0.55rem; }
+  .project-strip .proj-desc { display: none; }
 }
 .top-bar .brand .tagline {
   color: var(--muted); font-size: 0.92rem; font-weight: 500;
@@ -3540,6 +3585,67 @@ def _weights_dialog() -> None:
     st.caption("Changes apply immediately to the current pod ranking.")
 
 
+def _project_links_html(*, footer: bool = False) -> str:
+    cls = "project-footer" if footer else "project-strip"
+    desc = (
+        '<span class="proj-desc">Rate Commander pods with Mongo tags &amp; Spellbook combos.</span>'
+        if not footer
+        else "Rate Commander pods with MongoDB tags, Spellbook combos, and relative scoring."
+    )
+    return f"""
+<div class="{cls}">
+  <span class="proj-label">Databases final project</span>
+  <span class="sep">·</span>
+  {desc}
+  <span class="sep">·</span>
+  <a href="{REPO_URL}" target="_blank" rel="noopener">GitHub</a>
+  <span class="sep">·</span>
+  <a href="{README_URL}" target="_blank" rel="noopener">README</a>
+  <span class="sep">·</span>
+  <a href="{REPORT_URL}" target="_blank" rel="noopener">REPORT.md</a>
+</div>
+"""
+
+
+def _render_sidebar_project() -> None:
+    with st.sidebar:
+        st.markdown("### Project")
+        st.caption("Databases final project")
+        st.markdown(
+            f"- [GitHub repository]({REPO_URL})\n"
+            f"- [README]({README_URL})\n"
+            f"- [Final report]({REPORT_URL})\n"
+            f"- [Live app]({LIVE_URL})"
+        )
+        st.caption("Source: Scryfall cards/tags · Commander Spellbook variants · MongoDB Atlas.")
+
+
+def _render_about_project() -> None:
+    with st.expander("About / project info", expanded=False):
+        st.markdown(
+            f"""
+**Commander Pod Rater** — *Databases final project*
+
+Rates 2–6 Commander decks against each other using a read-only MongoDB Atlas
+database (`cards`, `taggings`, `tags`, `variants`).
+
+**Data sources**
+- Scryfall oracle cards + community Tagger taggings
+- Commander Spellbook combo variants bulk export
+
+**Docs**
+- [GitHub repository]({REPO_URL})
+- [README]({README_URL})
+- [Final report (REPORT.md)]({REPORT_URL}) — schema, ETL, scoring, screenshots
+- [Live app]({LIVE_URL})
+"""
+        )
+
+
+def _render_project_footer() -> None:
+    st.html(_project_links_html(footer=True))
+
+
 def _render_top_bar() -> None:
     left, right = st.columns([3.2, 1.4], vertical_alignment="center")
     with left:
@@ -3548,7 +3654,7 @@ def _render_top_bar() -> None:
 <div class="top-bar">
   <div class="brand">
     <h1>Pod Rater</h1>
-    <span class="tagline">Relative Commander pod strength · live Mongo tags</span>
+    <span class="tagline">Databases final project · relative Commander pod strength</span>
   </div>
 </div>
 """
@@ -3578,6 +3684,8 @@ def _render_top_bar() -> None:
                 st.badge("Mongo ready", icon=":material/check_circle:", color="green")
             else:
                 st.badge("Mongo", icon=":material/error:", color="red")
+    st.html(_project_links_html(footer=False))
+    _render_about_project()
     # Keep the drawer mounted across full-app reruns (slider → score refresh).
     if st.session_state.get("weights_dialog_open"):
         _weights_dialog()
@@ -4238,6 +4346,7 @@ def main() -> None:
     _init_state()
     _inject_css()
     _inject_card_hover_js()
+    _render_sidebar_project()
 
     try:
         cols = _cached_ping()
@@ -4253,6 +4362,10 @@ def main() -> None:
             "On Streamlit Community Cloud, open **App settings → Secrets** and "
             "set `MONGODB_URI` (read-only Atlas user). See **DEPLOY.md**."
         )
+        st.markdown(
+            f"Project docs: [GitHub]({REPO_URL}) · [REPORT.md]({REPORT_URL})"
+        )
+        _render_project_footer()
         st.stop()
     except Exception as e:
         st.session_state.mongo_ok = False
@@ -4264,6 +4377,10 @@ def main() -> None:
             "`0.0.0.0/0` and that Secrets contain a read-only `MONGODB_URI`. "
             "See **DEPLOY.md**."
         )
+        st.markdown(
+            f"Project docs: [GitHub]({REPO_URL}) · [REPORT.md]({REPORT_URL})"
+        )
+        _render_project_footer()
         st.stop()
 
     _render_top_bar()
@@ -4274,6 +4391,7 @@ def main() -> None:
     pending_inputs = _render_builder()
     if pending_inputs is not None:
         _analyze_pod(pending_inputs)
+        _render_project_footer()
         return
 
     for err in st.session_state.get("import_errors") or []:
@@ -4289,6 +4407,7 @@ def main() -> None:
 </div>
 """
         )
+        _render_project_footer()
         return
 
     weights = _current_weights()
@@ -4322,6 +4441,8 @@ def main() -> None:
         _render_detail_panel(pod, colors)
     else:
         _render_compare_panel(pod, colors)
+    _render_project_footer()
+
 
 
 if __name__ == "__main__":
