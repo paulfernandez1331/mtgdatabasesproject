@@ -652,22 +652,16 @@ div[class*="st-key-detail_bars_"] [data-testid="stEChartsChart"] > div {
 .contrib-card.excluded .contrib-manual-badge {
   display: none;
 }
-/* Add-cards dialog: single art grid (no nested lists). */
-.add-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  gap: 0.65rem;
-  padding: 0.15rem 0.1rem 0.35rem;
-}
+/* Add-cards dialog: fixed-aspect cells; hit target == art box (no cross-row overlays). */
 .add-tile {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 5 / 7;
+  position: absolute;
+  inset: 0;
   border-radius: 10px;
   overflow: hidden;
   background: #0B0F14;
   border: 2px solid transparent;
   box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.18);
+  box-sizing: border-box;
 }
 .add-tile img.add-thumb {
   display: block;
@@ -675,6 +669,9 @@ div[class*="st-key-detail_bars_"] [data-testid="stEChartsChart"] > div {
   height: 100%;
   object-fit: cover;
   border-radius: 8px;
+  /* Reserve layout even before decode — parent aspect-ratio owns the box. */
+  position: absolute;
+  inset: 0;
 }
 .add-tile.selected {
   border-color: #2DD4BF;
@@ -721,43 +718,138 @@ div[class*="st-key-detail_bars_"] [data-testid="stEChartsChart"] > div {
   pointer-events: none;
 }
 .add-tile.in-cat .name-cap { bottom: 1.55rem; }
+/* Each Streamlit cell is a locked 5:7 box; html + button both fill it. */
 div[class*="st-key-add_cell_"] {
   position: relative !important;
-  min-height: 156px !important;
+  width: 100% !important;
+  aspect-ratio: 5 / 7 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  margin: 0 0 0.65rem 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
 }
 div[class*="st-key-add_cell_"] [data-testid="stVerticalBlock"] {
-  position: relative !important;
+  position: absolute !important;
+  inset: 0 !important;
   gap: 0 !important;
-  min-height: 156px !important;
+  height: 100% !important;
+  width: 100% !important;
+}
+div[class*="st-key-add_cell_"] [data-testid="stHtml"],
+div[class*="st-key-add_cell_"] [data-testid="stElementContainer"]:has([data-testid="stHtml"]),
+div[class*="st-key-add_cell_"] [data-testid="element-container"]:has([data-testid="stHtml"]),
+div[class*="st-key-add_cell_"] [data-testid="stMarkdownContainer"] {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  z-index: 1 !important;
+  pointer-events: none !important;
 }
 div[class*="st-key-add_cell_"] [data-testid="stButton"],
+div[class*="st-key-add_cell_"] [data-testid="stElementContainer"]:has([data-testid="stButton"]),
+div[class*="st-key-add_cell_"] [data-testid="element-container"]:has([data-testid="stButton"]) {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  z-index: 5 !important;
+}
+div[class*="st-key-add_cell_"] [data-testid="stButton"] > button,
 div[class*="st-key-add_cell_"] [data-testid="stBaseButton-tertiary"],
 div[class*="st-key-add_cell_"] button {
   position: absolute !important;
   inset: 0 !important;
   width: 100% !important;
   height: 100% !important;
-  min-height: 156px !important;
+  min-height: 0 !important;
   margin: 0 !important;
   padding: 0 !important;
   opacity: 0 !important;
   border: none !important;
   background: transparent !important;
   box-shadow: none !important;
-  z-index: 5 !important;
   cursor: pointer !important;
-}
-div[class*="st-key-add_cell_"] [data-testid="stButton"] > button,
-div[class*="st-key-add_cell_"] [data-testid="stBaseButton-tertiary"] {
-  width: 100% !important;
-  height: 100% !important;
-  min-height: 156px !important;
-  opacity: 0 !important;
 }
 div[class*="st-key-add_cards_footer"] {
   border-top: 1px solid rgba(148, 163, 184, 0.18) !important;
   padding-top: 0.55rem !important;
   margin-top: 0.35rem !important;
+}
+/* Strip end-cap: the Add-cards control IS a contributor-sized tile button. */
+div[class*="st-key-add_strip_"] {
+  position: relative !important;
+}
+div[class*="st-key-add_strip_"] [data-testid="stButton"],
+div[class*="st-key-add_strip_"] [data-testid="stElementContainer"]:has([data-testid="stButton"]),
+div[class*="st-key-add_strip_"] [data-testid="element-container"]:has([data-testid="stButton"]) {
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+div[class*="st-key-add_strip_"] [data-testid="stButton"] > button,
+div[class*="st-key-add_strip_"] [data-testid="stBaseButton-tertiary"],
+div[class*="st-key-add_strip_"] button {
+  width: 100% !important;
+  min-height: 268px !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 0.55rem 0.45rem 0.65rem !important;
+  border-radius: 12px !important;
+  border: 2px dashed rgba(45, 212, 191, 0.55) !important;
+  background:
+    linear-gradient(160deg, rgba(45, 212, 191, 0.10), rgba(15, 20, 28, 0.2) 55%, rgba(11, 15, 20, 0.55)) !important;
+  box-shadow: none !important;
+  color: #E2E8F0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 0.55rem !important;
+  cursor: pointer !important;
+  transition: border-color 120ms ease, box-shadow 120ms ease !important;
+}
+div[class*="st-key-add_strip_"] button:hover {
+  border-color: rgba(45, 212, 191, 0.95) !important;
+  box-shadow: 0 0 0 1px rgba(45, 212, 191, 0.35), 0 0 22px rgba(45, 212, 191, 0.22) !important;
+}
+/* Large plus where art would be (matches .thumb-wrap 5:7 plane). */
+div[class*="st-key-add_strip_"] button::before {
+  content: "+";
+  display: grid !important;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  max-height: 224px;
+  border-radius: 10px;
+  font-size: 3.2rem;
+  font-weight: 300;
+  line-height: 1;
+  color: #2DD4BF;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(45, 212, 191, 0.18), transparent 62%),
+    rgba(11, 15, 20, 0.35);
+  border: 1px solid rgba(45, 212, 191, 0.28);
+}
+div[class*="st-key-add_strip_"] button p,
+div[class*="st-key-add_strip_"] button span,
+div[class*="st-key-add_strip_"] button [data-testid="stMarkdownContainer"] {
+  margin: 0 !important;
+  padding: 0 !important;
+  color: #E2E8F0 !important;
+  font-size: 0.92rem !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+}
+/* Decorative twin of contrib-card for metrics / screenshots. */
+.contrib-card.add-strip-tile {
+  display: none;
 }
 /* Horizontal nowrap scroller — scoped to Category contributors section only. */
 div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"] {
@@ -1152,10 +1244,18 @@ _CONTRIB_TILE_WIDTH_PX = 160
 
 
 def _render_card_exclusions(
-    rows: list[dict], *, deck_key: str, category: str
+    rows: list[dict],
+    *,
+    deck_key: str,
+    category: str,
+    show_add_tile: bool = True,
 ) -> None:
-    """Single-row horizontal scrolling strip of contributor tiles + Exclude/Restore."""
-    if not rows:
+    """Single-row horizontal scrolling strip of contributor tiles + Exclude/Restore.
+
+    When ``show_add_tile``, appends a contributor-sized Add-cards end-cap that
+    opens the add dialog (same size/styling as card tiles).
+    """
+    if not rows and not show_add_tile:
         return
     # Native horizontal container (wrap=False) + CSS overflow-x. Each tile is a
     # fixed-width vertical stack so Exclude stays a stable st.button on_click.
@@ -1198,6 +1298,22 @@ def _render_card_exclusions(
                         if excluded
                         else "Exclude this card from this category only"
                     ),
+                )
+        if show_add_tile and category != "combo":
+            with st.container(
+                width=_CONTRIB_TILE_WIDTH_PX,
+                gap="small",
+                key=f"add_strip_{deck_key}_{category}",
+            ):
+                # The button itself is the contributor-sized tile (CSS ::before plus).
+                st.button(
+                    "Add cards",
+                    key=f"open_add_cards_{deck_key}_{category}",
+                    type="tertiary",
+                    width="stretch",
+                    help="Manually add deck cards to this category (session only)",
+                    on_click=_open_add_cards_dialog,
+                    args=(deck_key, category),
                 )
 
 
@@ -2447,6 +2563,14 @@ def _close_add_cards_dialog() -> None:
     st.session_state.pop("add_cards_open", None)
 
 
+def _open_add_cards_dialog(deck_key: str, category: str) -> None:
+    """on_click: open Add-cards dialog (runs before script body)."""
+    st.session_state["add_cards_open"] = {
+        "deck_key": str(deck_key),
+        "category": str(category),
+    }
+
+
 def _toggle_add_card_sel(deck_key: str, category: str, oid: str) -> None:
     key = f"add_sel_{deck_key}_{category}"
     cur = set(st.session_state.get(key) or [])
@@ -2501,6 +2625,7 @@ def _build_add_card_tiles(
 def _add_tile_html(
     *,
     name: str,
+    oid: str,
     qty: int,
     selected: bool,
     in_category: bool,
@@ -2522,6 +2647,7 @@ def _add_tile_html(
         badges += '<span class="incat-badge">In category</span>'
     elif selected:
         badges += '<span class="sel-badge">✓</span>'
+    # Eager load inside dialog so row heights don't jump as images resolve.
     img = _scryfall_img_tag(
         src=normal or "",
         src_1x=small or "",
@@ -2530,9 +2656,10 @@ def _add_tile_html(
         width=112,
         height=156,
         css_class="add-thumb",
-    )
+    ).replace('loading="lazy"', 'loading="eager"')
+    # data-oid lets the click-matrix verify pixel→card identity.
     return (
-        f'<div class="{cls}">'
+        f'<div class="{cls}" data-oid="{_esc(oid)}" data-name="{_esc(name)}">'
         f"{badges}{img}"
         f'<div class="name-cap">{_esc(name)}</div>'
         f"</div>"
@@ -2581,38 +2708,49 @@ def _add_cards_dialog(deck_key: str, category: str, analysis) -> None:
         analysis, in_category=in_cat, query=q_norm
     )
 
-    # One scroll region only — art grid + invisible hit targets, no nested lists.
+    # One scroll region. Row-wise columns (not tall i%N stacks) so each cell's
+    # absolute hit target cannot bleed onto the tile above/below.
     with st.container(height=440, border=False, key="add_cards_scroll"):
         if not tiles:
             st.caption("No cards match this search.")
         else:
             with st.container(key="add_cards_grid"):
                 n_cols = 6
-                cols = st.columns(n_cols, gap="small")
-                for i, tile in enumerate(tiles):
-                    with cols[i % n_cols]:
-                        with st.container(key=f"add_cell_{deck_key}_{tile['oid']}"):
-                            st.html(
-                                _add_tile_html(
-                                    name=tile["name"],
-                                    qty=tile["qty"],
-                                    selected=tile["oid"] in selected
-                                    and not tile["in_category"],
-                                    in_category=tile["in_category"],
-                                    image=str(tile["image"] or ""),
-                                    image_normal=str(tile["image_normal"] or ""),
+                for row_start in range(0, len(tiles), n_cols):
+                    row = tiles[row_start : row_start + n_cols]
+                    cols = st.columns(n_cols, gap="small")
+                    for j, tile in enumerate(row):
+                        with cols[j]:
+                            with st.container(
+                                key=f"add_cell_{deck_key}_{tile['oid']}"
+                            ):
+                                st.html(
+                                    _add_tile_html(
+                                        name=tile["name"],
+                                        oid=tile["oid"],
+                                        qty=tile["qty"],
+                                        selected=tile["oid"] in selected
+                                        and not tile["in_category"],
+                                        in_category=tile["in_category"],
+                                        image=str(tile["image"] or ""),
+                                        image_normal=str(
+                                            tile["image_normal"] or ""
+                                        ),
+                                    )
                                 )
-                            )
-                            if tile["in_category"]:
-                                continue
-                            st.button(
-                                f"Toggle {tile['name']}",
-                                key=f"add_tog_{deck_key}_{category}_{tile['oid']}",
-                                type="tertiary",
-                                width="stretch",
-                                on_click=_toggle_add_card_sel,
-                                args=(deck_key, category, tile["oid"]),
-                            )
+                                if tile["in_category"]:
+                                    continue
+                                st.button(
+                                    f"Toggle {tile['name']}",
+                                    key=(
+                                        f"add_tog_{deck_key}_{category}_"
+                                        f"{tile['oid']}"
+                                    ),
+                                    type="tertiary",
+                                    width="stretch",
+                                    on_click=_toggle_add_card_sel,
+                                    args=(deck_key, category, tile["oid"]),
+                                )
 
     # Sticky-ish footer (outside the scroll container).
     n_sel = len(selected - in_cat)
@@ -3275,40 +3413,14 @@ def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
             if cat in adjusted_cats
             else ""
         )
-        head_l, head_r = st.columns([4.2, 1.15], vertical_alignment="center")
-        with head_l:
-            st.html(
-                f"<div style='margin:0;'><strong>{_esc(CATEGORY_LABELS[cat])}</strong>"
-                f"{adj_bit}"
-                f" · {active_n} active"
-                f"{f' · {excl_n} excluded' if excl_n else ''}"
-                f" · exclude miscategorized "
-                f"{'combos' if cat == 'combo' else 'cards'}</div>"
-            )
-        with head_r:
-            if cat != "combo":
-                analysis_match = next(
-                    (
-                        a
-                        for a in (st.session_state.get("analyses") or [])
-                        if (a.deck_key or "") == deck_key
-                    ),
-                    None,
-                )
-                if st.button(
-                    "Add cards",
-                    icon=":material/add:",
-                    key=f"open_add_cards_{deck_key}_{cat}",
-                    width="stretch",
-                    type="tertiary",
-                    disabled=analysis_match is None,
-                    help="Manually add deck cards to this category (session only)",
-                ):
-                    if analysis_match is not None:
-                        st.session_state["add_cards_open"] = {
-                            "deck_key": deck_key,
-                            "category": cat,
-                        }
+        st.html(
+            f"<div style='margin:0;'><strong>{_esc(CATEGORY_LABELS[cat])}</strong>"
+            f"{adj_bit}"
+            f" · {active_n} active"
+            f"{f' · {excl_n} excluded' if excl_n else ''}"
+            f" · exclude miscategorized "
+            f"{'combos' if cat == 'combo' else 'cards'}</div>"
+        )
         # Keep dialog mounted across fragment reruns (tile toggles) until closed.
         open_ctx = st.session_state.get("add_cards_open") or {}
         if (
@@ -3331,18 +3443,35 @@ def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
         flash = st.session_state.pop("_add_cards_flash", None)
         if flash:
             st.caption(flash)
-        if not rows:
-            st.html(
-                '<div class="empty-state" style="padding:1.4rem;">'
-                "<h3>No contributors</h3>"
-                "<p>Nothing in this deck mapped to this category for the current pod. "
-                "Use <strong>Add cards</strong> to include pieces manually.</p>"
-                "</div>"
-            )
-        elif cat == "combo":
-            _render_combo_exclusions(d.get("combo_details") or [], deck_key=deck_key)
+        if cat == "combo":
+            if not rows:
+                st.html(
+                    '<div class="empty-state" style="padding:1.4rem;">'
+                    "<h3>No contributors</h3>"
+                    "<p>Nothing in this deck mapped to this category "
+                    "for the current pod.</p>"
+                    "</div>"
+                )
+            else:
+                _render_combo_exclusions(
+                    d.get("combo_details") or [], deck_key=deck_key
+                )
         else:
-            _render_card_exclusions(rows, deck_key=deck_key, category=cat)
+            if not rows:
+                st.html(
+                    '<div class="empty-state" style="padding:0.85rem 1.4rem 0;">'
+                    "<h3>No contributors</h3>"
+                    "<p>Nothing in this deck mapped to this category for the "
+                    "current pod. Use the <strong>Add cards</strong> tile "
+                    "to include pieces manually.</p>"
+                    "</div>"
+                )
+            _render_card_exclusions(
+                rows,
+                deck_key=deck_key,
+                category=cat,
+                show_add_tile=True,
+            )
 
     if d.get("unresolved"):
         st.warning(
