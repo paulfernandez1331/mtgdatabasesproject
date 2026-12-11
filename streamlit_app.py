@@ -1915,12 +1915,12 @@ def _commander_oracle_html(d: dict) -> str:
 
 
 def _inject_card_hover_js() -> None:
+    # Re-inject cleanup each Streamlit run (script may already be bound) so
+    # orphaned body-portaled tips from a prior run are swept immediately.
     st.html(
         """
 <script>
 (function () {
-  if (window.__mtgTipBound) return;
-  window.__mtgTipBound = true;
   window.__mtgTipAnchors = window.__mtgTipAnchors || new WeakMap();
 
   function sidebarRight() {
@@ -1930,8 +1930,58 @@ def _inject_card_hover_js() -> None:
     return (r.width > 40 && r.right > 0) ? Math.max(8, r.right + 8) : 8;
   }
 
+  function tipForAnchor(anchor) {
+    if (!anchor) return null;
+    let tip = anchor.querySelector(".card-tip");
+    if (tip) return tip;
+    const tips = document.body.querySelectorAll(":scope > .card-tip");
+    for (let i = 0; i < tips.length; i++) {
+      if (window.__mtgTipAnchors.get(tips[i]) === anchor) return tips[i];
+    }
+    return null;
+  }
+
+  window.__mtgHideAllTips = function () {
+    const tips = document.querySelectorAll("body > .card-tip, .card-tip.is-visible");
+    tips.forEach(function (tip) {
+      tip.classList.remove("is-visible");
+      tip.style.display = "none";
+      tip.style.visibility = "";
+      tip.style.left = "";
+      tip.style.top = "";
+      const anchor = window.__mtgTipAnchors.get(tip);
+      if (anchor && document.contains(anchor) && tip.parentElement === document.body) {
+        try { anchor.appendChild(tip); } catch (e) { /* detached */ }
+      } else if (tip.parentElement === document.body && (!anchor || !document.contains(anchor))) {
+        // Orphan portaled tip from a Streamlit remount — remove so it cannot stick.
+        tip.remove();
+      }
+    });
+  };
+
+  window.__mtgSweepOrphanTips = function () {
+    document.querySelectorAll("body > .card-tip").forEach(function (tip) {
+      const anchor = window.__mtgTipAnchors.get(tip);
+      if (!anchor || !document.contains(anchor)) {
+        tip.remove();
+        return;
+      }
+      // Anchor remounted / no longer hovered → hide.
+      if (!anchor.matches(":hover")) {
+        tip.classList.remove("is-visible");
+        tip.style.display = "none";
+        tip.style.visibility = "";
+        try { anchor.appendChild(tip); } catch (e) { tip.remove(); }
+      }
+    });
+  };
+
   window.__mtgPlaceTip = function (anchor, tip) {
-    if (!anchor || !tip) return;
+    if (!anchor || !tip || !document.contains(anchor)) return;
+    // One tip at a time.
+    document.querySelectorAll("body > .card-tip.is-visible, .card-tip.is-visible").forEach(function (other) {
+      if (other !== tip) window.__mtgRestoreTip(other);
+    });
     if (tip.parentElement !== document.body) {
       document.body.appendChild(tip);
     }
@@ -1958,60 +2008,97 @@ def _inject_card_hover_js() -> None:
     tip.classList.remove("is-visible");
     tip.style.display = "none";
     tip.style.visibility = "";
+    tip.style.left = "";
+    tip.style.top = "";
     const anchor = window.__mtgTipAnchors.get(tip);
-    if (anchor && tip.parentElement === document.body) {
-      anchor.appendChild(tip);
+    if (anchor && document.contains(anchor) && tip.parentElement === document.body) {
+      try { anchor.appendChild(tip); } catch (e) { tip.remove(); }
+    } else if (!anchor || !document.contains(anchor)) {
+      if (tip.parentElement === document.body) tip.remove();
     }
   };
 
-  document.addEventListener("mouseover", function (ev) {
-    const anchor = ev.target && ev.target.closest
-      ? ev.target.closest("[data-card-hover]")
-      : null;
-    if (!anchor) return;
-    const tip = anchor.querySelector(".card-tip") ||
-      (function () {
-        const tips = document.body.querySelectorAll(":scope > .card-tip");
-        for (let i = 0; i < tips.length; i++) {
-          if (window.__mtgTipAnchors.get(tips[i]) === anchor) return tips[i];
-        }
-        return null;
-      })();
-    if (!tip) return;
-    window.__mtgPlaceTip(anchor, tip);
-  }, true);
+  if (!window.__mtgTipBound) {
+    window.__mtgTipBound = true;
 
-  document.addEventListener("mousemove", function (ev) {
-    const tip = document.querySelector("body > .card-tip.is-visible, .card-tip.is-visible");
-    if (!tip) return;
-    const anchor = window.__mtgTipAnchors.get(tip);
-    if (!anchor || !anchor.contains(ev.target)) return;
-    window.__mtgPlaceTip(anchor, tip);
-  }, true);
+    document.addEventListener("mouseover", function (ev) {
+      const anchor = ev.target && ev.target.closest
+        ? ev.target.closest("[data-card-hover]")
+        : null;
+      if (!anchor) return;
+      const tip = tipForAnchor(anchor);
+      if (!tip) return;
+      window.__mtgPlaceTip(anchor, tip);
+    }, true);
 
-  document.addEventListener("mouseout", function (ev) {
-    const anchor = ev.target && ev.target.closest
-      ? ev.target.closest("[data-card-hover]")
-      : null;
-    if (!anchor) return;
-    const related = ev.relatedTarget;
-    if (related && anchor.contains(related)) return;
-    let tip = anchor.querySelector(".card-tip");
-    if (!tip) {
-      const tips = document.body.querySelectorAll(":scope > .card-tip.is-visible");
-      for (let i = 0; i < tips.length; i++) {
-        if (window.__mtgTipAnchors.get(tips[i]) === anchor) { tip = tips[i]; break; }
+    document.addEventListener("mousemove", function (ev) {
+      const tip = document.querySelector("body > .card-tip.is-visible");
+      if (!tip) return;
+      const anchor = window.__mtgTipAnchors.get(tip);
+      if (!anchor || !document.contains(anchor)) {
+        tip.remove();
+        return;
       }
-    }
-    if (tip) window.__mtgRestoreTip(tip);
-  }, true);
+      const over = ev.target && ev.target.closest
+        ? ev.target.closest("[data-card-hover]")
+        : null;
+      if (over !== anchor && !(over && anchor.contains(over))) {
+        // Pointer left the anchor (common after Streamlit DOM replace).
+        window.__mtgRestoreTip(tip);
+        return;
+      }
+      window.__mtgPlaceTip(anchor, tip);
+    }, true);
 
-  window.addEventListener("resize", function () {
-    const tip = document.querySelector("body > .card-tip.is-visible");
-    if (!tip) return;
-    const anchor = window.__mtgTipAnchors.get(tip);
-    if (anchor) window.__mtgPlaceTip(anchor, tip);
-  });
+    document.addEventListener("mouseout", function (ev) {
+      const anchor = ev.target && ev.target.closest
+        ? ev.target.closest("[data-card-hover]")
+        : null;
+      if (!anchor) return;
+      const related = ev.relatedTarget;
+      if (related && anchor.contains(related)) return;
+      const tip = tipForAnchor(anchor);
+      if (tip) window.__mtgRestoreTip(tip);
+    }, true);
+
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") window.__mtgHideAllTips();
+    }, true);
+
+    window.addEventListener("scroll", function () {
+      window.__mtgHideAllTips();
+    }, true);
+
+    window.addEventListener("blur", function () {
+      window.__mtgHideAllTips();
+    });
+
+    window.addEventListener("resize", function () {
+      const tip = document.querySelector("body > .card-tip.is-visible");
+      if (!tip) return;
+      const anchor = window.__mtgTipAnchors.get(tip);
+      if (!anchor || !document.contains(anchor)) {
+        tip.remove();
+        return;
+      }
+      window.__mtgPlaceTip(anchor, tip);
+    });
+
+    // Streamlit remounts replace tiles while tips sit on document.body.
+    const mo = new MutationObserver(function () {
+      if (window.__mtgTipSweepQueued) return;
+      window.__mtgTipSweepQueued = true;
+      requestAnimationFrame(function () {
+        window.__mtgTipSweepQueued = false;
+        window.__mtgSweepOrphanTips();
+      });
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+    window.__mtgTipObserver = mo;
+  }
+
+  // Every Streamlit script rerun: clear leftovers from the previous paint.
+  window.__mtgHideAllTips();
 })();
 </script>
 """,
@@ -2941,7 +3028,53 @@ def _add_inclusions(deck_key: str, category: str, oracle_ids: list[str]) -> int:
     return added
 
 
+def _edit_count_for_deck(deck_key: str) -> int:
+    """Total manual include + exclude ids for one deck."""
+    n = 0
+    for store_key in ("category_exclusions", "category_inclusions"):
+        cats = (st.session_state.get(store_key) or {}).get(str(deck_key)) or {}
+        for ids in (cats or {}).values():
+            n += len(ids or [])
+    return n
+
+
+def _edit_count_for_category(deck_key: str, category: str) -> int:
+    n = 0
+    for store_key in ("category_exclusions", "category_inclusions"):
+        cats = (st.session_state.get(store_key) or {}).get(str(deck_key)) or {}
+        n += len((cats or {}).get(str(category)) or [])
+    return n
+
+
+def _total_edit_count() -> int:
+    return _total_exclusion_count() + _total_inclusion_count()
+
+
+def _reset_category_edits(deck_key: str, category: str) -> None:
+    """Clear inclusions + exclusions for one deck/category (weights untouched)."""
+    if not deck_key or not category:
+        return
+    for store_key in ("category_exclusions", "category_inclusions"):
+        store = st.session_state.setdefault(store_key, {})
+        cats = store.get(str(deck_key)) or {}
+        cats.pop(str(category), None)
+        if cats:
+            store[str(deck_key)] = cats
+        else:
+            store.pop(str(deck_key), None)
+
+
+def _reset_deck_edits(deck_key: str) -> None:
+    """Clear all include/exclude edits for one deck."""
+    if not deck_key:
+        return
+    for store_key in ("category_exclusions", "category_inclusions"):
+        store = st.session_state.setdefault(store_key, {})
+        store.pop(str(deck_key), None)
+
+
 def _reset_all_exclusions() -> None:
+    """Clear every session include/exclude edit (all decks). Weights untouched."""
     st.session_state.category_exclusions = {}
     st.session_state.category_inclusions = {}
 
@@ -3698,29 +3831,34 @@ def _analyze_pod(deck_inputs: list[dict]) -> None:
 def _render_exclusion_chip() -> None:
     n_ex = _total_exclusion_count()
     n_in = _total_inclusion_count()
-    if n_ex <= 0 and n_in <= 0:
+    n_edits = n_ex + n_in
+    if n_edits <= 0:
         return
-    bits = []
+    bits = [f"{n_edits} edit{'s' if n_edits != 1 else ''}"]
+    detail = []
     if n_ex:
-        bits.append(f"{n_ex} exclusion{'s' if n_ex != 1 else ''}")
+        detail.append(f"{n_ex} exclusion{'s' if n_ex != 1 else ''}")
     if n_in:
-        bits.append(f"{n_in} manual add{'s' if n_in != 1 else ''}")
-    left, right = st.columns([4.2, 1.1], vertical_alignment="center")
+        detail.append(f"{n_in} manual add{'s' if n_in != 1 else ''}")
+    if detail:
+        bits.append("(" + ", ".join(detail) + ")")
+    left, right = st.columns([4.2, 1.35], vertical_alignment="center")
     with left:
         st.html(
             f'<div class="excl-chip-bar"><span class="excl-chip">'
-            f"{' · '.join(bits)} applied</span>"
+            f"{' '.join(bits)}</span>"
             "<span style='color:#94A3B8;font-size:0.8rem;'>"
-            "Scores, ranking, and charts use the adjusted tagger signal.</span></div>"
+            "Scores, ranking, and charts use the adjusted tagger signal. "
+            "Category weights are separate.</span></div>"
         )
     with right:
         st.button(
-            "Reset all",
+            "Reset all edits",
             key="reset_all_exclusions",
             type="tertiary",
             width="stretch",
             on_click=_reset_all_exclusions,
-            help="Clear every category exclusion and manual add for this session",
+            help="Clear every include/exclude edit for all decks (weights unchanged)",
         )
 
 
@@ -3989,14 +4127,50 @@ def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
             if cat in adjusted_cats
             else ""
         )
-        st.html(
-            f"<div style='margin:0;'><strong>{_esc(CATEGORY_LABELS[cat])}</strong>"
-            f"{adj_bit}"
-            f" · {active_n} active"
-            f"{f' · {excl_n} excluded' if excl_n else ''}"
-            f" · exclude miscategorized "
-            f"{'combos' if cat == 'combo' else 'cards'}</div>"
-        )
+        cat_edits = _edit_count_for_category(deck_key, cat)
+        deck_edits = _edit_count_for_deck(deck_key)
+        head_l, head_r = st.columns([3.4, 1.6], vertical_alignment="center")
+        with head_l:
+            st.html(
+                f"<div style='margin:0;'><strong>{_esc(CATEGORY_LABELS[cat])}</strong>"
+                f"{adj_bit}"
+                f" · {active_n} active"
+                f"{f' · {excl_n} excluded' if excl_n else ''}"
+                f"{f' · {cat_edits} edit' + ('s' if cat_edits != 1 else '') if cat_edits else ''}"
+                f" · exclude miscategorized "
+                f"{'combos' if cat == 'combo' else 'cards'}</div>"
+            )
+        with head_r:
+            r1, r2 = st.columns(2, gap="small")
+            with r1:
+                st.button(
+                    "Reset",
+                    key=f"reset_cat_{deck_key}_{cat}",
+                    type="tertiary",
+                    width="stretch",
+                    disabled=cat_edits <= 0,
+                    on_click=_reset_category_edits,
+                    args=(deck_key, cat),
+                    help=(
+                        f"Clear include/exclude edits for {CATEGORY_LABELS[cat]} "
+                        "(this deck only; weights unchanged)"
+                    ),
+                )
+            with r2:
+                st.button(
+                    "Reset deck",
+                    key=f"reset_deck_{deck_key}",
+                    type="tertiary",
+                    width="stretch",
+                    disabled=deck_edits <= 0,
+                    on_click=_reset_deck_edits,
+                    args=(deck_key,),
+                    help=(
+                        f"Clear all {deck_edits} include/exclude edit"
+                        f"{'s' if deck_edits != 1 else ''} for this deck "
+                        "(weights unchanged)"
+                    ),
+                )
         # Keep dialog mounted across fragment reruns (tile toggles) until closed.
         open_ctx = st.session_state.get("add_cards_open") or {}
         if (

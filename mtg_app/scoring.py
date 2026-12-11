@@ -116,6 +116,33 @@ def _normalize_exclusions(
     return out
 
 
+def _tags_for_manual_inclusion(oid: str, category: str) -> tuple[list[str], list[str]]:
+    """Resolve real category tags (and tagger weights) for a manual inclusion.
+
+    Same path as ``analyze_deck`` so included cards score like native members,
+    not a flat +1.0 / generic ``manual`` specificity. Falls back to ``manual``
+    when Mongo is unavailable or the card has no tags for this category.
+    """
+    try:
+        tag_map = tag_counts_for_oracle_ids([oid])
+        tagging_weights = tagging_weights_for_oracle_ids([oid])
+    except Exception:
+        return ["manual"], ["median"]
+    tags: list[str] = []
+    for slug, oids in (tag_map or {}).items():
+        if oid not in oids:
+            continue
+        if category in slug_categories(slug):
+            tags.append(str(slug))
+    tags = sorted(set(tags))
+    if not tags:
+        # No tagger membership for this category — still score via magnitude/role.
+        return ["manual"], ["median"]
+    tw_map = (tagging_weights or {}).get(str(oid)) or {}
+    tag_w = [tw_map[t] for t in tags if t in tw_map] or ["median"]
+    return tags, tag_w
+
+
 def _manual_contrib_row(
     analysis: DeckAnalysis, oid: str, *, category: str
 ) -> dict[str, Any] | None:
@@ -137,10 +164,11 @@ def _manual_contrib_row(
     cmd_oids = commander_oracle_id_set(
         analysis.resolved or {}, list(analysis.deck.commanders or [])
     )
+    tags, tag_w = _tags_for_manual_inclusion(oid, category)
     scored = card_contribution(
         category=category,
-        tags=["manual"],
-        tag_weights=["median"],
+        tags=tags,
+        tag_weights=tag_w,
         oracle_text=str(doc.get("oracle_text") or ""),
         cmc=doc.get("cmc"),
         type_line=str(doc.get("type_line") or ""),
@@ -151,8 +179,8 @@ def _manual_contrib_row(
         "name": name,
         "qty": qty,
         "oracle_id": oid,
-        "tags": ["manual"],
-        "tag_weights": ["median"],
+        "tags": tags,
+        "tag_weights": tag_w,
         "contribution": float(scored["contribution"]),
         "contribution_factors": scored["factors"],
         "manual": True,
@@ -236,16 +264,17 @@ def apply_exclusions_to_analysis(
             rows_in.append(row)
             existing_oids.add(oid)
             manual_added = True
-        if manual_added:
-            rows_in.sort(
-                key=lambda r: (
-                    -float(r.get("contribution") or 1.0),
-                    -int(r.get("qty") or 1),
-                    str(r.get("name") or "").lower(),
-                )
-            )
 
         excl_ids = excl.get(cat, set())
+        # Sort full list (incl. manuals) by contribution so display order and
+        # active-rank tips match analyze_deck / diminishing_sum ordering.
+        rows_in.sort(
+            key=lambda r: (
+                -float(r.get("contribution") or 0.0),
+                -int(r.get("qty") or 1),
+                str(r.get("name") or "").lower(),
+            )
+        )
         rows_out: list[dict[str, Any]] = []
         active_weights: list[float] = []
         for row in rows_in:
@@ -257,7 +286,7 @@ def apply_exclusions_to_analysis(
             if not is_ex:
                 active_weights.append(float(row.get("contribution") or 0.0))
         # Re-apply diminishing returns over the active (non-excluded) set so
-        # exclusions reshape raw the same way analyze_deck did.
+        # exclusions reshape raw the same way analyze_deck did (top 5 full).
         raw[cat] = diminishing_sum(active_weights) if active_weights else 0.0
         contribs[cat] = rows_out
         touched = bool(
