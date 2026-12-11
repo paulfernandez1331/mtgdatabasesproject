@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mtg_app.contribution import diminishing_sum
 from mtg_app.deck_parse import ParsedDeck
 from mtg_app.scoring import (
     DeckAnalysis,
@@ -83,11 +84,14 @@ def test_manual_inclusion_raises_raw_and_marks_manual():
     raw, contribs, _, adjusted = apply_exclusions_to_analysis(
         a, None, {"stax": ["b"]}
     )
-    assert raw["stax"] == 2.0
+    # Existing row (1.0) + scored manual inclusion → diminished sum of two weights.
     assert "stax" in adjusted
     by_oid = {r["oracle_id"]: r for r in contribs["stax"]}
     assert by_oid["b"]["manual"] is True
     assert by_oid["b"]["excluded"] is False
+    weights = [float(r["contribution"]) for r in contribs["stax"] if not r.get("excluded")]
+    assert abs(raw["stax"] - diminishing_sum(weights)) < 1e-9
+    assert raw["stax"] > 1.0
 
 
 def test_inclusion_then_exclusion_mutes_signal():

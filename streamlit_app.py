@@ -706,6 +706,25 @@ div[class*="st-key-detail_bars_"] [data-testid="stEChartsChart"] > div {
 .contrib-card.excluded .contrib-manual-badge {
   display: none;
 }
+.contrib-cmd-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  display: inline-block;
+  margin: 0;
+  font-size: 0.58rem; font-weight: 800; letter-spacing: 0.04em;
+  text-transform: uppercase; padding: 0.1rem 0.35rem; border-radius: 999px;
+  color: #FEF3C7; background: rgba(15, 20, 28, 0.9);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  pointer-events: none;
+}
+.card-tip .tip-contrib {
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: #5EEAD4;
+  margin: 0.25rem 0 0.45rem;
+}
 /* Add-cards dialog: fixed-aspect cells; hit target == art box (no cross-row overlays). */
 .add-tile {
   position: absolute;
@@ -1261,6 +1280,39 @@ def _scryfall_img_tag(
     )
 
 
+def _contrib_factor_tip_html(card: dict) -> str:
+    """Compact factor breakdown for contributor hover tips."""
+    factors = card.get("contribution_factors") or {}
+    if not factors and card.get("contribution") is None:
+        return ""
+    bits: list[str] = []
+    try:
+        contrib = float(card.get("contribution") or 0.0)
+    except (TypeError, ValueError):
+        contrib = 0.0
+    bits.append(f"<strong>+{contrib:.1f}</strong> contribution")
+    if card.get("is_commander"):
+        bits.append("commander ×" + _esc(str(factors.get("commander") or "—")))
+    if factors:
+        bits.append(
+            "S "
+            + _esc(str(factors.get("specificity", "—")))
+            + " · M "
+            + _esc(str(factors.get("magnitude", "—")))
+            + " · T "
+            + _esc(str(factors.get("tagger", "—")))
+        )
+        if float(factors.get("game_changer") or 1.0) > 1.0:
+            bits.append("game changer")
+        if factors.get("clipped"):
+            bits.append("soft-capped")
+    return (
+        '<div class="tip-contrib">'
+        + " · ".join(bits)
+        + "</div>"
+    )
+
+
 def _card_tip_markup(card: dict) -> str:
     name = _esc(card.get("name") or "Unknown")
     cost = _esc(card.get("mana_cost") or "—")
@@ -1282,6 +1334,7 @@ def _card_tip_markup(card: dict) -> str:
         width=168,
         height=234,
     )
+    contrib_tip = _contrib_factor_tip_html(card)
     return (
         f'<div class="card-tip" role="tooltip">'
         f"{img_tag}"
@@ -1289,6 +1342,7 @@ def _card_tip_markup(card: dict) -> str:
         f'<div class="tip-name">{name}</div>'
         f'<div class="tip-cost">{cost}</div>'
         f'<div class="tip-type">{type_line}</div>'
+        f"{contrib_tip}"
         f'<div class="tip-oracle">{oracle}</div>'
         f"</div></div>"
     )
@@ -1417,16 +1471,23 @@ def _contrib_card_html(row: dict) -> str:
         cls += " manual"
     if excluded:
         cls += " excluded"
+    if row.get("is_commander"):
+        cls += " commander"
+    badges = ""
     if excluded:
-        badge = '<span class="contrib-excl-badge">Excluded</span>'
+        badges += '<span class="contrib-excl-badge">Excluded</span>'
     elif manual:
-        badge = '<span class="contrib-manual-badge">Manual</span>'
-    else:
-        badge = ""
+        badges += '<span class="contrib-manual-badge">Manual</span>'
+    if row.get("is_commander") and not excluded:
+        badges += '<span class="contrib-cmd-badge">Commander</span>'
+    try:
+        contrib_val = float(row.get("contribution") or 0.0)
+    except (TypeError, ValueError):
+        contrib_val = 0.0
     contrib_bit = (
         "excluded"
         if excluded
-        else f"+{row.get('contribution', 1):.0f}"
+        else f"+{contrib_val:.1f}"
     )
     # Integer display size matching default CSS breakpoint (160×224 = 5:7).
     img_tag = _scryfall_img_tag(
@@ -1441,7 +1502,7 @@ def _contrib_card_html(row: dict) -> str:
     img_block = f'<div class="thumb-wrap">{img_tag}</div>'
     return (
         f'<div class="{cls}" data-card-hover="1">'
-        f"{badge}"
+        f"{badges}"
         f"{img_block}"
         f'<div class="meta"><strong>{name}{qty_bit}</strong>'
         f'<div class="tags">{_esc(tags)} · {contrib_bit}</div></div>'
@@ -2825,7 +2886,11 @@ def _how_scoring_dialog() -> None:
         """
 Scores are **relative to this pod**, not absolute EDH power ranks.
 
-1. Each deck gets a **raw signal** per category from tags / combo variants.
+1. Each tagged card gets a **weighted contribution** in its categories  
+   (`specificity × magnitude × Tagger weight × role × game-changer × commander`),  
+   soft-capped (~8), then summed with **diminishing returns** so a long tail of
+   weak cards does not beat a few premium ones. Combos still use the Spellbook
+   compactness / MV / bracket formula (unchanged).
 2. Category score = **share of the pod leader** (`100 × raw / leader`).  
    So **100 means “best in this pod at that category,”** not a fixed external scale.  
    If nobody has any signal, everyone gets **0**.
@@ -2837,9 +2902,11 @@ Scores are **relative to this pod**, not absolute EDH power ranks.
    Rank = highest overall first. **80 vs 60** ≈ that deck is stronger vs this pod’s
    mix of categories, not “80/100 on a global EDH ladder.”
 
-Combo weight favors cheap, short packages. Commanders in a combo do **not**
-count toward piece-count *n* (always available in the command zone), but their
-mana value still adds to total MV. Database access is **read-only**.
+**Commanders** use a higher multiplier (about **1.5–2.3×**, higher for draw / ramp / stax)
+because they are always available. Hover a contributor tile for the factor breakdown
+(e.g. `+3.2` with specificity / magnitude / Tagger bits).
+
+Database access is **read-only**. Weights live in `mtg_app/contribution/weights.yaml`.
         """
     )
     st.caption("Full method notes live in `design-notes.md`.")

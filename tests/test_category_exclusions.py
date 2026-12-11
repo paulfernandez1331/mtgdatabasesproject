@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mtg_app.contribution import diminishing_sum
 from mtg_app.deck_parse import ParsedDeck
 from mtg_app.scoring import (
     DeckAnalysis,
@@ -68,7 +69,7 @@ def test_excluding_card_lowers_category_raw():
     raw, contribs, _combos, adjusted = apply_exclusions_to_analysis(
         a, {"removal": {"b"}}
     )
-    assert raw["removal"] == 2.0
+    assert raw["removal"] == diminishing_sum([1.0, 1.0])
     assert adjusted == ["removal"]
     by_oid = {r["oracle_id"]: r for r in contribs["removal"]}
     assert by_oid["b"]["excluded"] is True
@@ -102,8 +103,8 @@ def test_exclusions_are_per_category():
         },
     )
     raw, _, _, adjusted = apply_exclusions_to_analysis(a, {"removal": {"a"}})
-    assert raw["removal"] == 1.0
-    assert raw["interaction"] == 2.0  # same oracle still counts in other cat
+    assert raw["removal"] == diminishing_sum([1.0])
+    assert raw["interaction"] == diminishing_sum([1.0, 1.0])
     assert adjusted == ["removal"]
 
 
@@ -123,16 +124,23 @@ def test_pod_shares_shift_when_leader_excludes():
     before = relative_pod_scores([leader, other])
     by_name = {d["name"]: d for d in before}
     assert by_name["Leader"]["category_scores_base"]["removal"] == 100.0
-    assert by_name["Other"]["category_scores_base"]["removal"] == 50.0
+    # Other / leader share = diminished(2 ones) / diminished(4 ones)
+    expected_other = (
+        100.0
+        * diminishing_sum([1.0, 1.0])
+        / diminishing_sum([1.0, 1.0, 1.0, 1.0])
+    )
+    assert abs(by_name["Other"]["category_scores_base"]["removal"] - expected_other) < 1e-6
 
     after = relative_pod_scores(
         [leader, other],
         exclusions_by_deck={"lead": {"removal": {"a", "b"}}},
     )
     by_name = {d["name"]: d for d in after}
-    # Leader raw removal 2, Other 2 → both 100 share-of-leader.
-    assert by_name["Leader"]["raw"]["removal"] == 2.0
-    assert by_name["Other"]["raw"]["removal"] == 2.0
+    # Leader raw removal 2 active, Other 2 → both 100 share-of-leader.
+    expected_pair = diminishing_sum([1.0, 1.0])
+    assert abs(by_name["Leader"]["raw"]["removal"] - expected_pair) < 1e-9
+    assert abs(by_name["Other"]["raw"]["removal"] - expected_pair) < 1e-9
     assert by_name["Leader"]["category_scores_base"]["removal"] == 100.0
     assert by_name["Other"]["category_scores_base"]["removal"] == 100.0
     assert "removal" in by_name["Leader"]["adjusted_categories"]
@@ -160,8 +168,9 @@ def test_restore_returns_original_score():
     base_a = next(d for d in baseline if d["name"] == "Alpha")
     excl_a = next(d for d in excluded if d["name"] == "Alpha")
     rest_a = next(d for d in restored if d["name"] == "Alpha")
-    assert excl_a["raw"]["removal"] == 2.0
-    assert rest_a["raw"]["removal"] == base_a["raw"]["removal"] == 3.0
+    assert abs(excl_a["raw"]["removal"] - diminishing_sum([1.0, 1.0])) < 1e-9
+    assert abs(rest_a["raw"]["removal"] - base_a["raw"]["removal"]) < 1e-9
+    assert abs(rest_a["raw"]["removal"] - diminishing_sum([1.0, 1.0, 1.0])) < 1e-9
     assert abs(rest_a["overall"] - base_a["overall"]) < 1e-9
 
 

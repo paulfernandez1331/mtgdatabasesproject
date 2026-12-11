@@ -17,11 +17,13 @@ from .categories import (
     slug_categories,
 )
 from .combos import filter_combos_for_deck
+from .contribution import card_contribution, diminishing_sum, score_category_rows
 from .db import (
     cmc_by_oracle_ids,
     find_combos_in_deck,
     resolve_card_names,
     tag_counts_for_oracle_ids,
+    tagging_weights_for_oracle_ids,
 )
 from .deck_parse import ParsedDeck
 
@@ -106,7 +108,9 @@ def _normalize_exclusions(
     return out
 
 
-def _manual_contrib_row(analysis: DeckAnalysis, oid: str) -> dict[str, Any] | None:
+def _manual_contrib_row(
+    analysis: DeckAnalysis, oid: str, *, category: str
+) -> dict[str, Any] | None:
     """Build a contributor row for a manual inclusion; None if oid not in deck."""
     oid = str(oid)
     if oid not in set(analysis.oracle_ids or []):
@@ -122,13 +126,31 @@ def _manual_contrib_row(analysis: DeckAnalysis, oid: str) -> dict[str, Any] | No
     doc = (analysis.resolved or {}).get(name) or {}
     qty = int((analysis.name_quantities or {}).get(name) or 1)
     imgs = _card_image_fields(doc)
+    cmd_oids = commander_oracle_id_set(
+        analysis.resolved or {}, list(analysis.deck.commanders or [])
+    )
+    scored = card_contribution(
+        category=category,
+        tags=["manual"],
+        tag_weights=["median"],
+        oracle_text=str(doc.get("oracle_text") or ""),
+        cmc=doc.get("cmc"),
+        type_line=str(doc.get("type_line") or ""),
+        is_commander=oid in cmd_oids,
+        game_changer=bool(doc.get("game_changer")),
+    )
     return {
         "name": name,
         "qty": qty,
         "oracle_id": oid,
         "tags": ["manual"],
-        "contribution": 1.0,
+        "tag_weights": ["median"],
+        "contribution": float(scored["contribution"]),
+        "contribution_factors": scored["factors"],
         "manual": True,
+        "is_commander": oid in cmd_oids,
+        "game_changer": bool(doc.get("game_changer")),
+        "cmc": doc.get("cmc"),
         "image": imgs["image"],
         "image_normal": imgs["image_normal"],
         "image_large": imgs["image_large"],
@@ -200,7 +222,7 @@ def apply_exclusions_to_analysis(
         for oid in incl.get(cat) or []:
             if oid in existing_oids:
                 continue
-            row = _manual_contrib_row(analysis, oid)
+            row = _manual_contrib_row(analysis, oid, category=cat)
             if row is None:
                 continue
             rows_in.append(row)
@@ -217,7 +239,7 @@ def apply_exclusions_to_analysis(
 
         excl_ids = excl.get(cat, set())
         rows_out: list[dict[str, Any]] = []
-        active = 0.0
+        active_weights: list[float] = []
         for row in rows_in:
             oid = str(row.get("oracle_id") or "")
             is_ex = bool(oid and oid in excl_ids)
@@ -225,8 +247,10 @@ def apply_exclusions_to_analysis(
             annotated["excluded"] = is_ex
             rows_out.append(annotated)
             if not is_ex:
-                active += float(row.get("contribution") or 1.0)
-        raw[cat] = active
+                active_weights.append(float(row.get("contribution") or 0.0))
+        # Re-apply diminishing returns over the active (non-excluded) set so
+        # exclusions reshape raw the same way analyze_deck did.
+        raw[cat] = diminishing_sum(active_weights) if active_weights else 0.0
         contribs[cat] = rows_out
         touched = bool(
             excl_ids
@@ -558,6 +582,8 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
 
     # tag_slug -> set(oracle_id)
     tag_map = tag_counts_for_oracle_ids(oracle_ids)
+    tagging_weights = tagging_weights_for_oracle_ids(oracle_ids)
+    commander_oids = commander_oracle_id_set(resolved, deck.commanders)
 
     # oracle -> {category -> set(slugs)}
     oid_cat_tags: dict[str, dict[str, set[str]]] = {oid: {} for oid in oracle_ids}
@@ -580,7 +606,6 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
     }
 
     for cat, oids in cat_oracles.items():
-        raw[cat] = float(len(oids))
         rows: list[dict[str, Any]] = []
         for oid in oids:
             name = oid_to_input_name.get(oid, oid)
@@ -589,7 +614,8 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                 (resolved[n] for n in resolved if resolved[n].get("oracle_id") == oid),
                 {},
             )
-            # Contribution to raw category = 1 distinct card (basics not double-counted).
+            tw_map = tagging_weights.get(str(oid)) or {}
+            tag_w = [tw_map[t] for t in tags if t in tw_map]
             imgs = _card_image_fields(doc)
             rows.append(
                 {
@@ -597,7 +623,10 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                     "qty": oid_to_qty.get(oid, 1),
                     "oracle_id": oid,
                     "tags": tags,
-                    "contribution": 1.0,
+                    "tag_weights": tag_w,
+                    "cmc": (doc or {}).get("cmc"),
+                    "is_commander": str(oid) in commander_oids,
+                    "game_changer": bool((doc or {}).get("game_changer")),
                     "image": imgs["image"],
                     "image_normal": imgs["image_normal"],
                     "image_large": imgs["image_large"],
@@ -606,9 +635,10 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                     "oracle_text": (doc or {}).get("oracle_text") or "",
                 }
             )
-        rows.sort(key=lambda r: (-r["contribution"], -r["qty"], r["name"].lower()))
-        contributions[cat] = rows
-        cat_cards[cat] = [r["name"] for r in rows]
+        cat_raw, scored_rows = score_category_rows(rows, category=cat)
+        raw[cat] = float(cat_raw)
+        contributions[cat] = scored_rows
+        cat_cards[cat] = [r["name"] for r in scored_rows]
 
     raw_combos = find_combos_in_deck(oracle_ids, max_pieces=5, min_pieces=2, limit=60)
     # Defense in depth: reject 1-card engines, unresolved pieces, off-identity lines.
@@ -626,8 +656,6 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
             if oid:
                 combo_oids.append(oid)
     cmc_map = cmc_by_oracle_ids(combo_oids)
-
-    commander_oids = commander_oracle_id_set(resolved, deck.commanders)
 
     combo_score = 0.0
     combo_names: list[str] = []

@@ -1,0 +1,116 @@
+# Transparent Phase-1 contribution weights (no curated card-name staples).
+# Factors: specificity(tags) × magnitude(oracle/CMC) × tagger_weight × role
+#          × game_changer × commander → clip → diminishing sum.
+
+clip:
+  lo: 0.15
+  hi: 8.0
+
+diminish_kappa: 0.55
+
+# Commander multiplier by category (option B).
+commander_mult_default: 2.0
+commander_mult_by_category:
+  ramp: 2.2
+  card_draw: 2.3
+  tutors: 1.8
+  stax: 2.1
+  go_wide: 1.7
+  removal: 1.5
+  board_wipes: 1.5
+  interaction: 1.6
+  protection: 1.7
+  recursion: 1.8
+  drain: 1.7
+  silence_flash: 1.9
+
+# Scryfall Tagger tagging.weight → multiplier (data-derived).
+tagger_weight_mult:
+  very_strong: 1.35
+  strong: 1.20
+  median: 1.0
+  weak: 0.75
+
+# Mongo cards.game_changer truthy → mild category-agnostic bump.
+game_changer_mult: 1.25
+
+# Best matching tag slug / prefix specificity (higher = stronger role signal).
+tag_specificity:
+  overrun: 2.4
+  anthem: 1.6
+  keyword-anthem: 1.5
+  token-doubler: 2.0
+  repeatable-creature-tokens: 1.5
+  creates-creature-tokens: 1.1
+  power-boost-to-all: 1.7
+  toughness-boost-to-all: 1.3
+  adds-multiple-mana: 1.8
+  mana-rock: 1.2
+  mana-dork: 1.1
+  land-ramp: 1.3
+  multi-land-ramp: 1.6
+  utility-mana-rock: 1.0
+  ramp: 1.0
+  combat-ramp: 1.15
+  draw-engine: 2.0
+  repeatable-pure-draw: 1.8
+  pure-draw: 1.4
+  burst-draw: 1.5
+  card-advantage: 1.3
+  repeatable-card-advantage: 1.55
+  cantrip: 0.55
+  impulsive-draw: 1.1
+  repeatable-impulsive-draw: 1.35
+  long-term-impulsive-draw: 1.45
+  force-draw: 1.5
+  tutor-card: 2.2
+  tutor-permanent: 1.7
+  tutor-creature: 1.4
+  tutor-artifact: 1.5
+  tutor-enchantment: 1.4
+  tutor-instant: 1.5
+  tutor-sorcery: 1.4
+  tutor-mv: 1.6
+  tutor-cast: 1.7
+  spot-removal: 1.2
+  multi-removal: 1.5
+  repeatable-removal: 1.7
+  sweeper: 1.6
+  sweeper-one-sided: 2.2
+  change-target: 1.6
+  counterspell: 1.5
+  hate-counterspell: 1.35
+  mass-land-denial: 2.3
+  cast-tax: 1.7
+  cost-increaser: 1.5
+  null-rod: 1.8
+  hatebear: 1.3
+  draw-hate: 1.6
+  silence: 2.0
+  rule-of-law: 1.8
+  hate-flash: 1.5
+  prevent-cast: 1.7
+  protects-creature: 1.3
+  protects-all: 1.7
+  gives-protection: 1.4
+  reanimate-creature: 1.4
+  reanimate-from-any: 1.7
+  opponent-loses-life: 1.4
+  burn-player: 1.3
+  pinger: 1.1
+  drain-life: 1.35
+
+# Prefix fallbacks (startswith); applied when no exact slug hit is better.
+tag_specificity_prefixes:
+  lockdown-: 1.8
+  counterspell: 1.5
+  removal-: 1.15
+  mana-rock-: 1.15
+  mana-dork-: 1.1
+  tutor-creature-: 1.35
+  tutor-artifact-: 1.4
+  tutor-enchantment-: 1.35
+  reanimate-: 1.3
+  protects-: 1.25
+  hate-: 1.25
+  drain-: 1.25

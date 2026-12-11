@@ -84,8 +84,34 @@ If the pod’s max raw is 0, everyone gets **0** (not 50). **No min–max.**
 ### Categories
 
 Existing: removal, board wipes, ramp, card draw, tutors, interaction, protection, recursion, combo.  
-Added: **stax**, **non-combat damage**, **go-wide / overrun**, **silence / flash hate**.  
-Raw tag signal = count of **distinct** deck cards with a matching `tag_slug`.
+Added: **stax**, **non-combat damage**, **go-wide / overrun**, **silence / flash hate**.
+
+### Per-card contribution (tag categories)
+
+Tag membership is unchanged (slug → category). The **raw signal is no longer a plain count**.
+
+For each tagged card in a category:
+
+`contrib = clip( specificity(tags) × magnitude(oracle,CMC) × Tagger_weight × role × game_changer × commander , 0.15…8 )`
+
+Then:
+
+`raw(category) = Σ contrib_(k) / (1 + κ·(k−1))` over contributions sorted descending (`κ ≈ 0.55`).
+
+| Factor | Source | Notes |
+|--------|--------|-------|
+| Specificity | `mtg_app/contribution/weights.yaml` | Tag slug / prefix table (`overrun` > `anthem`, `tutor-card` > `tutor-creature`, …) |
+| Magnitude | `contribution/magnitude.py` | Small regex + CMC heuristics (go-wide, ramp, tutors, interaction, removal/wipes, draw, stax, …) |
+| Tagger weight | Mongo `taggings.weight` | `very_strong` 1.35 … `weak` 0.75 (data-derived; most rows are `median`) |
+| Role | `type_line` | e.g. instant removal/interaction ×1.2 |
+| Game changer | Mongo `cards.game_changer` | ×1.25 when truthy (no curated name list) |
+| Commander | command-zone oracle ids | Default ×2.0; draw 2.3, ramp 2.2, stax 2.1, … (1.5–2.3 band) |
+
+**No hand-curated staples YAML** — magnitudes come from tags, oracle text, CMC, and Mongo flags only.  
+Contributor tiles show `+3.2`-style values; hover tips list the factor breakdown + a **Commander** badge when applicable.  
+Exclusions / manual inclusions still reshape raw (active contributions re-summed with diminishing returns). Combo math is **unchanged**.
+
+Rationale / prior art: Wizards Game Changers + Brackets, Spellbook bracket tags, Scryfall Tagger weights, Canadian Highlander–style transparent tables, ScrollVault multi-signal brackets — see `docs/card-contribution-reform-proposal.md` in the project store.
 
 Category mapping tweaks:
 - **Board wipes** exact slugs: `sweeper`, `multi-removal`, **`sweeper-one-sided`** (so one-sided wipe like All Is Dust counts).

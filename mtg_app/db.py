@@ -86,6 +86,10 @@ def resolve_card_names(names: list[str]) -> dict[str, dict[str, Any]]:
         "toughness": 1,
         "loyalty": 1,
         "layout": 1,
+        "keywords": 1,
+        "produced_mana": 1,
+        "game_changer": 1,
+        "edhrec_rank": 1,
         "legalities.commander": 1,
         "image_uris": 1,
         "card_faces": 1,
@@ -228,6 +232,31 @@ def tag_counts_for_oracle_ids(oracle_ids: list[str]) -> dict[str, set[str]]:
     out: dict[str, set[str]] = {}
     for row in db.taggings.aggregate(pipeline, allowDiskUse=True):
         out[row["_id"]] = set(row["oracle_ids"])
+    return out
+
+
+def tagging_weights_for_oracle_ids(
+    oracle_ids: list[str],
+) -> dict[str, dict[str, str]]:
+    """Return oracle_id -> {tag_slug -> weight} for deck taggings.
+
+    Weight values are Scryfall Tagger strings: very_strong / strong / median / weak.
+    """
+    if not oracle_ids:
+        return {}
+    db = get_db()
+    out: dict[str, dict[str, str]] = {}
+    cursor = db.taggings.find(
+        {"oracle_id": {"$in": list(dict.fromkeys(oracle_ids))}},
+        {"oracle_id": 1, "tag_slug": 1, "weight": 1},
+    )
+    for row in cursor:
+        oid = str(row.get("oracle_id") or "")
+        slug = str(row.get("tag_slug") or "")
+        if not oid or not slug:
+            continue
+        weight = str(row.get("weight") or "median")
+        out.setdefault(oid, {})[slug] = weight
     return out
 
 

@@ -37,4 +37,6 @@ def test_belbe_classic_spheres_count_as_stax():
     assert "Trinisphere" in names
     assert "Omen Machine" in names
     assert "Defense Grid" in names
-    assert analysis.raw_scores["stax"] >= 9.0
+    # Weighted+diminished raw (not a plain count); still a strong stax suite.
+    assert len(names) >= 9
+    assert analysis.raw_scores["stax"] >= 5.0
