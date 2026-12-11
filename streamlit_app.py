@@ -652,6 +652,113 @@ div[class*="st-key-detail_bars_"] [data-testid="stEChartsChart"] > div {
 .contrib-card.excluded .contrib-manual-badge {
   display: none;
 }
+/* Add-cards dialog: single art grid (no nested lists). */
+.add-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 0.65rem;
+  padding: 0.15rem 0.1rem 0.35rem;
+}
+.add-tile {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0B0F14;
+  border: 2px solid transparent;
+  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.18);
+}
+.add-tile img.add-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.add-tile.selected {
+  border-color: #2DD4BF;
+  box-shadow: 0 0 0 1px rgba(45, 212, 191, 0.55), 0 0 18px rgba(45, 212, 191, 0.28);
+}
+.add-tile.in-cat {
+  opacity: 0.42;
+  filter: grayscale(0.35);
+}
+.add-tile .qty-badge,
+.add-tile .sel-badge,
+.add-tile .incat-badge {
+  position: absolute;
+  z-index: 2;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  padding: 0.12rem 0.38rem;
+  pointer-events: none;
+}
+.add-tile .qty-badge {
+  top: 6px; right: 6px;
+  color: #E2E8F0; background: rgba(15, 20, 28, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+.add-tile .sel-badge {
+  top: 6px; left: 6px;
+  color: #042F2E; background: rgba(45, 212, 191, 0.95);
+}
+.add-tile .incat-badge {
+  left: 50%; bottom: 8px; transform: translateX(-50%);
+  color: #CBD5E1; background: rgba(15, 20, 28, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  white-space: nowrap;
+}
+.add-tile .name-cap {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  padding: 1.4rem 0.35rem 0.35rem;
+  background: linear-gradient(180deg, transparent, rgba(11,15,20,0.92));
+  color: #E2E8F0; font-size: 0.68rem; font-weight: 700;
+  line-height: 1.15; text-align: center;
+  pointer-events: none;
+}
+.add-tile.in-cat .name-cap { bottom: 1.55rem; }
+div[class*="st-key-add_cell_"] {
+  position: relative !important;
+  min-height: 156px !important;
+}
+div[class*="st-key-add_cell_"] [data-testid="stVerticalBlock"] {
+  position: relative !important;
+  gap: 0 !important;
+  min-height: 156px !important;
+}
+div[class*="st-key-add_cell_"] [data-testid="stButton"],
+div[class*="st-key-add_cell_"] [data-testid="stBaseButton-tertiary"],
+div[class*="st-key-add_cell_"] button {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 156px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  opacity: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  z-index: 5 !important;
+  cursor: pointer !important;
+}
+div[class*="st-key-add_cell_"] [data-testid="stButton"] > button,
+div[class*="st-key-add_cell_"] [data-testid="stBaseButton-tertiary"] {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 156px !important;
+  opacity: 0 !important;
+}
+div[class*="st-key-add_cards_footer"] {
+  border-top: 1px solid rgba(148, 163, 184, 0.18) !important;
+  padding-top: 0.55rem !important;
+  margin-top: 0.35rem !important;
+}
 /* Horizontal nowrap scroller — scoped to Category contributors section only. */
 div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"] {
   position: relative !important;
@@ -2336,22 +2443,126 @@ def _current_weights() -> dict[str, float]:
     return {c: float(st.session_state.get(f"w_{c}", DEFAULT_WEIGHTS[c])) for c in CAT_ORDER}
 
 
-@st.dialog("Add cards to category", width="large")
+def _close_add_cards_dialog() -> None:
+    st.session_state.pop("add_cards_open", None)
+
+
+def _toggle_add_card_sel(deck_key: str, category: str, oid: str) -> None:
+    key = f"add_sel_{deck_key}_{category}"
+    cur = set(st.session_state.get(key) or [])
+    sid = str(oid)
+    if sid in cur:
+        cur.discard(sid)
+    else:
+        cur.add(sid)
+    st.session_state[key] = sorted(cur)
+
+
+def _clear_add_card_sel(deck_key: str, category: str) -> None:
+    st.session_state[f"add_sel_{deck_key}_{category}"] = []
+
+
+def _build_add_card_tiles(
+    analysis,
+    *,
+    in_category: set[str],
+    query: str = "",
+) -> list[dict]:
+    """Whole deck as deduped tiles (oracle_id), optional name filter."""
+    from mtg_app.scoring import _card_image_fields
+
+    q = (query or "").strip().lower()
+    tiles: list[dict] = []
+    seen: set[str] = set()
+    for name, doc in sorted(
+        (analysis.resolved or {}).items(), key=lambda kv: kv[0].lower()
+    ):
+        oid = str(doc.get("oracle_id") or "")
+        if not oid or oid in seen:
+            continue
+        seen.add(oid)
+        if q and q not in name.lower():
+            continue
+        qty = int((analysis.name_quantities or {}).get(name) or 1)
+        imgs = _card_image_fields(doc)
+        tiles.append(
+            {
+                "name": name,
+                "oid": oid,
+                "qty": qty,
+                "in_category": oid in in_category,
+                "image": imgs.get("image") or "",
+                "image_normal": imgs.get("image_normal") or "",
+            }
+        )
+    return tiles
+
+
+def _add_tile_html(
+    *,
+    name: str,
+    qty: int,
+    selected: bool,
+    in_category: bool,
+    image: str,
+    image_normal: str,
+) -> str:
+    # Dense grid tile ~112 CSS wide: small@1x / normal@2x (≤~2× downscale).
+    small = scryfall_size_url(image or image_normal, "small") or image or image_normal
+    normal = scryfall_size_url(image_normal or image, "normal") or image_normal or image
+    cls = "add-tile"
+    if in_category:
+        cls += " in-cat"
+    elif selected:
+        cls += " selected"
+    badges = ""
+    if qty > 1:
+        badges += f'<span class="qty-badge">×{qty}</span>'
+    if in_category:
+        badges += '<span class="incat-badge">In category</span>'
+    elif selected:
+        badges += '<span class="sel-badge">✓</span>'
+    img = _scryfall_img_tag(
+        src=normal or "",
+        src_1x=small or "",
+        src_2x=normal or "",
+        alt=_esc(name),
+        width=112,
+        height=156,
+        css_class="add-thumb",
+    )
+    return (
+        f'<div class="{cls}">'
+        f"{badges}{img}"
+        f'<div class="name-cap">{_esc(name)}</div>'
+        f"</div>"
+    )
+
+
+@st.dialog(
+    "Add cards to category",
+    width="large",
+    on_dismiss=_close_add_cards_dialog,
+)
 def _add_cards_dialog(deck_key: str, category: str, analysis) -> None:
-    """Pick deck cards to manually include in a category (session-only)."""
+    """Single searchable art grid; sticky Add footer. Session-only inclusions."""
     label = CATEGORY_LABELS.get(category, category)
     st.caption(
-        f"Add cards from this deck to **{label}**. "
-        "Already-contributing cards are hidden. Session only — no database writes."
+        f"Pick cards from this deck to add to **{label}**. "
+        "Session only — no database writes."
     )
     if category == "combo":
         st.info("Combo potential is driven by Spellbook variants; cards can’t be added here.")
         return
 
+    sel_key = f"add_sel_{deck_key}_{category}"
+    st.session_state.setdefault(sel_key, [])
+    selected = {str(x) for x in (st.session_state.get(sel_key) or [])}
+
     q = st.text_input(
-        "Search",
+        "Search cards",
         key=f"add_cards_search_{deck_key}_{category}",
-        placeholder="Filter by card name…",
+        placeholder="Search by name…",
         label_visibility="collapsed",
     )
     q_norm = (q or "").strip().lower()
@@ -2361,59 +2572,81 @@ def _add_cards_dialog(deck_key: str, category: str, analysis) -> None:
         for r in (analysis.category_contributions.get(category) or [])
         if r.get("oracle_id")
     }
-    # Also hide ids already queued as inclusions (shown after next rerun as contribs).
     already_incl = set(
         (_inclusions_by_deck().get(deck_key) or {}).get(category) or []
     )
-    blocked = existing | already_incl
+    in_cat = existing | already_incl
 
-    candidates: list[tuple[str, str, int, dict]] = []
-    for name, doc in sorted(
-        (analysis.resolved or {}).items(), key=lambda kv: kv[0].lower()
-    ):
-        oid = str(doc.get("oracle_id") or "")
-        if not oid or oid in blocked:
-            continue
-        if q_norm and q_norm not in name.lower():
-            continue
-        qty = int((analysis.name_quantities or {}).get(name) or 1)
-        candidates.append((name, oid, qty, doc))
-
-    if not candidates:
-        st.caption("No addable cards match this filter.")
-        return
-
-    pick_keys = [f"{n}::{oid}" for n, oid, _q, _d in candidates]
-    labels = {
-        f"{n}::{oid}": (f"{n} ×{_q}" if _q > 1 else n)
-        for n, oid, _q, _d in candidates
-    }
-    selected = st.multiselect(
-        "Cards",
-        options=pick_keys,
-        format_func=lambda k: labels.get(k, k),
-        key=f"add_cards_multi_{deck_key}_{category}",
-        label_visibility="collapsed",
-        max_selections=40,
+    tiles = _build_add_card_tiles(
+        analysis, in_category=in_cat, query=q_norm
     )
-    # Compact scrollable preview list
-    with st.container(height=320, border=True):
-        for name, oid, qty, doc in candidates[:200]:
-            mark = "✓" if f"{name}::{oid}" in selected else "·"
-            st.markdown(f"{mark} **{name}**" + (f" ×{qty}" if qty > 1 else ""))
 
-    if st.button(
-        "Add selected",
-        type="primary",
-        width="stretch",
-        disabled=not selected,
-        key=f"add_cards_confirm_{deck_key}_{category}",
-    ):
-        want = [k.split("::", 1)[1] for k in selected if "::" in k]
-        valid = validate_category_inclusions(analysis, category, want)
-        n = _add_inclusions(deck_key, category, valid)
-        st.session_state["_add_cards_flash"] = f"Added {n} card(s) to {label}."
-        st.rerun()
+    # One scroll region only — art grid + invisible hit targets, no nested lists.
+    with st.container(height=440, border=False, key="add_cards_scroll"):
+        if not tiles:
+            st.caption("No cards match this search.")
+        else:
+            with st.container(key="add_cards_grid"):
+                n_cols = 6
+                cols = st.columns(n_cols, gap="small")
+                for i, tile in enumerate(tiles):
+                    with cols[i % n_cols]:
+                        with st.container(key=f"add_cell_{deck_key}_{tile['oid']}"):
+                            st.html(
+                                _add_tile_html(
+                                    name=tile["name"],
+                                    qty=tile["qty"],
+                                    selected=tile["oid"] in selected
+                                    and not tile["in_category"],
+                                    in_category=tile["in_category"],
+                                    image=str(tile["image"] or ""),
+                                    image_normal=str(tile["image_normal"] or ""),
+                                )
+                            )
+                            if tile["in_category"]:
+                                continue
+                            st.button(
+                                f"Toggle {tile['name']}",
+                                key=f"add_tog_{deck_key}_{category}_{tile['oid']}",
+                                type="tertiary",
+                                width="stretch",
+                                on_click=_toggle_add_card_sel,
+                                args=(deck_key, category, tile["oid"]),
+                            )
+
+    # Sticky-ish footer (outside the scroll container).
+    n_sel = len(selected - in_cat)
+    with st.container(key="add_cards_footer"):
+        c1, c2, c3 = st.columns([1.4, 1.1, 2.0], vertical_alignment="center")
+        with c1:
+            st.markdown(f"**{n_sel}** selected")
+        with c2:
+            st.button(
+                "Clear",
+                key=f"add_cards_clear_{deck_key}_{category}",
+                type="tertiary",
+                width="stretch",
+                disabled=n_sel == 0,
+                on_click=_clear_add_card_sel,
+                args=(deck_key, category),
+            )
+        with c3:
+            if st.button(
+                f"Add {n_sel} card{'s' if n_sel != 1 else ''}",
+                key=f"add_cards_confirm_{deck_key}_{category}",
+                type="primary",
+                width="stretch",
+                disabled=n_sel == 0,
+            ):
+                want = sorted(selected - in_cat)
+                valid = validate_category_inclusions(analysis, category, want)
+                n = _add_inclusions(deck_key, category, valid)
+                st.session_state[sel_key] = []
+                st.session_state["_add_cards_flash"] = (
+                    f"Added {n} card(s) to {label}."
+                )
+                _close_add_cards_dialog()
+                st.rerun()
 
 
 @st.dialog("How scoring works", width="large")
@@ -3072,7 +3305,29 @@ def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
                     help="Manually add deck cards to this category (session only)",
                 ):
                     if analysis_match is not None:
-                        _add_cards_dialog(deck_key, cat, analysis_match)
+                        st.session_state["add_cards_open"] = {
+                            "deck_key": deck_key,
+                            "category": cat,
+                        }
+        # Keep dialog mounted across fragment reruns (tile toggles) until closed.
+        open_ctx = st.session_state.get("add_cards_open") or {}
+        if (
+            open_ctx.get("deck_key") == deck_key
+            and open_ctx.get("category") == cat
+            and cat != "combo"
+        ):
+            analysis_open = next(
+                (
+                    a
+                    for a in (st.session_state.get("analyses") or [])
+                    if (a.deck_key or "") == deck_key
+                ),
+                None,
+            )
+            if analysis_open is not None:
+                _add_cards_dialog(deck_key, cat, analysis_open)
+            else:
+                _close_add_cards_dialog()
         flash = st.session_state.pop("_add_cards_flash", None)
         if flash:
             st.caption(flash)
