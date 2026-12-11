@@ -77,7 +77,10 @@ def test_tile_tooltip_lists_factors_and_product_matches():
     assert f"{float(factors['product']):.3g}" in tip.replace(" ", "") or (
         f"{float(factors['product']):.3g}" in tip
     )
-    assert "1st" in tip and "counts at" in tip
+    # Top-5 cards do not show a diminishing-returns discount note.
+    assert "counts at" not in tip
+    tip6 = _contrib_factor_tip_html(hoof, category="go_wide", diminish_index=5)
+    assert "6th" in tip6 and "counts at" in tip6
     assert f"+{contrib:.1f}" in html
     assert "tip-factor-table" in html
 
@@ -159,5 +162,5 @@ def test_missing_formula_version_attr_treated_as_stale():
     assert analyses_need_formula_refresh([bare]) is True
 
 
-def test_formula_version_bumped_for_ramp_cmc_split():
-    assert "ramp-cmc" in FORMULA_VERSION or FORMULA_VERSION.startswith("contrib-v2")
+def test_formula_version_bumped_for_diminish_top5():
+    assert "diminish-top5" in FORMULA_VERSION or FORMULA_VERSION.startswith("contrib-v3")

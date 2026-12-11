@@ -7,6 +7,9 @@ clip:
   hi: 8.0
 
 diminish_kappa: 0.55
+# First N contributions (sorted desc) count at full weight; only cards past N
+# are discounted: weight = 1 / (1 + kappa * (rank - N)), rank 1-based.
+diminish_full_count: 5
 
 # Commander multiplier by category (option B).
 commander_mult_default: 2.0

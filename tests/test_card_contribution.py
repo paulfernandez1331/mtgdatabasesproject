@@ -167,12 +167,55 @@ def test_commander_multiplier_above_99():
     assert as_99["factors"]["commander"] == 1.0
 
 
-def test_diminishing_returns_kappa():
-    flat = diminishing_sum([4.0, 4.0, 4.0, 4.0], kappa=0.55)
-    assert flat < 16.0  # less than undiminished sum
-    assert flat > 4.0
-    # First card counts fully
+def test_diminishing_returns_first_five_full():
+    from mtg_app.contribution.formula import diminish_factor, load_weights
+
+    load_weights.cache_clear()
+    # First five ranks are undiscounted.
+    for i in range(5):
+        assert diminish_factor(i, kappa=0.55) == 1.0
+    # 6th card (index 5): 1 / (1 + 0.55*1)
+    assert abs(diminish_factor(5, kappa=0.55) - 1.0 / 1.55) < 1e-9
+    assert abs(diminish_factor(6, kappa=0.55) - 1.0 / (1.0 + 0.55 * 2)) < 1e-9
+
+    five = diminishing_sum([4.0] * 5, kappa=0.55)
+    assert abs(five - 20.0) < 1e-9  # all full weight
+    six = diminishing_sum([4.0] * 6, kappa=0.55)
+    assert abs(six - (20.0 + 4.0 / 1.55)) < 1e-9
+    assert six < 24.0
     assert abs(diminishing_sum([5.0], kappa=0.55) - 5.0) < 1e-9
+
+
+def test_exclusion_promotes_sixth_card_to_full_weight():
+    """Dropping a top contributor re-ranks: former 6th becomes 5th → full weight."""
+    from mtg_app.categories import CATEGORY_ORDER
+    from mtg_app.contribution.formula import diminish_factor, load_weights
+    from mtg_app.deck_parse import ParsedDeck
+    from mtg_app.scoring import DeckAnalysis, apply_exclusions_to_analysis
+
+    load_weights.cache_clear()
+    # Contributions sorted desc: 6,5,4,3,2,1 — sixth is discounted until top is excluded.
+    rows = [
+        {"name": f"C{i}", "oracle_id": f"o{i}", "tags": ["ramp"], "contribution": float(6 - i)}
+        for i in range(6)
+    ]
+    deck = ParsedDeck(name="D", commanders=["Cmd"], cards={"Forest": 1})
+    a = DeckAnalysis(deck=deck)
+    a.deck_key = "dk"
+    a.raw_scores = {c: 0.0 for c in CATEGORY_ORDER}
+    a.raw_scores["ramp"] = diminishing_sum([float(6 - i) for i in range(6)])
+    a.category_contributions = {c: [] for c in CATEGORY_ORDER}
+    a.category_contributions["ramp"] = rows
+
+    before = diminishing_sum([6.0, 5.0, 4.0, 3.0, 2.0, 1.0])
+    # Full top5 + discounted 6th: 6+5+4+3+2 + 1/1.55
+    assert abs(before - (20.0 + 1.0 / 1.55)) < 1e-9
+
+    raw, _, _, adjusted = apply_exclusions_to_analysis(a, {"ramp": {"o0"}})
+    assert "ramp" in adjusted
+    # Active: 5,4,3,2,1 — all within top 5 → full sum 15
+    assert abs(raw["ramp"] - 15.0) < 1e-9
+    assert diminish_factor(4, kappa=0.55) == 1.0  # 5th still full
 
 
 def test_soft_cap_hi_8():

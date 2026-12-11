@@ -1456,11 +1456,12 @@ def _contrib_factor_tip_html(
         )
     if diminish_index is not None and diminish_index >= 0:
         w = diminish_factor(int(diminish_index))
-        pct = int(round(w * 100))
-        notes.append(
-            f"{_ordinal(int(diminish_index) + 1)} {cat_label} card: counts at {pct}% "
-            f"after diminishing returns (κ)."
-        )
+        if w < 0.999:
+            pct = int(round(w * 100))
+            notes.append(
+                f"{_ordinal(int(diminish_index) + 1)} {cat_label} card: counts at {pct}% "
+                f"(first 5 full; diminish after that, κ)."
+            )
     note_html = "".join(
         f'<p class="tip-contrib-note">{_esc(n)}</p>' for n in notes
     )
@@ -3169,7 +3170,9 @@ def _how_scoring_dialog() -> None:
   <p>Scores are <strong>relative to this pod</strong>, not a global EDH ladder.
   Tag membership is unchanged; each card’s category signal is a weighted contribution.</p>
   <div class="formula-block">contrib = clip( S × M × T × role × GC × Commander , 0.15 … 8 )
-raw(category) = Σ contrib_k / (1 + κ·(k−1))   // κ ≈ 0.55, sorted desc
+raw(category) = Σ weight_k · contrib_k                 // sorted desc
+  weight_k = 1                     if k ≤ 5
+           = 1 / (1 + κ·(k−5))     if k > 5            // κ ≈ 0.55
 score_cat = 100 × raw / max_pod(raw)          // share of leader
 score'_cat = score_cat × opponent_mult         // mult ∈ [0.75, 1.25]
 overall = Σ (score'_cat × weight_cat) / Σ weight_cat</div>
@@ -3182,7 +3185,7 @@ overall = Σ (score'_cat × weight_cat) / Σ weight_cat</div>
     <tr><td class="sym">role</td><td>Speed / type bonus (e.g. instant)</td><td>1.0–1.2</td><td>card <code>type_line</code></td></tr>
     <tr><td class="sym">GC</td><td>Game Changer bump</td><td>1.0 or 1.25</td><td>Mongo <code>cards.game_changer</code></td></tr>
     <tr><td class="sym">Commander</td><td>Command-zone availability</td><td>1.0 or 1.5–2.3</td><td>by-category map in <code>weights.yaml</code></td></tr>
-    <tr><td class="sym">κ</td><td>Diminishing returns</td><td>≈ 0.55</td><td><code>weights.yaml</code></td></tr>
+    <tr><td class="sym">κ</td><td>Diminishing returns after the top 5</td><td>≈ 0.55</td><td><code>weights.yaml</code> (<code>diminish_full_count: 5</code>)</td></tr>
     <tr><td class="sym">clip</td><td>Per-card soft cap</td><td>0.15…8</td><td><code>weights.yaml</code></td></tr>
   </table>
   {_scoring_worked_example_html()}

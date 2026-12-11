@@ -96,7 +96,7 @@ For each tagged card in a category:
 
 Then:
 
-`raw(category) = Σ contrib_(k) / (1 + κ·(k−1))` over contributions sorted descending (`κ ≈ 0.55`).
+`raw(category)` sorts contributions descending. The **first 5** count at full weight; only cards past the 5th diminish: `weight_k = 1` for `k ≤ 5`, else `1 / (1 + κ·(k−5))` (`κ ≈ 0.55`, `k` 1-based).
 
 | Factor | Source | Notes |
 |--------|--------|-------|
@@ -109,7 +109,7 @@ Then:
 
 **No hand-curated staples YAML** — magnitudes come from tags, oracle text, CMC, and Mongo flags only.  
 Contributor tiles show `+3.2`-style values. Hover tips open a labeled factor table (tag weight / magnitude with the rule that fired / Tagger / role / Game Changer / Commander → product), soft-cap and diminishing-returns notes when applicable, plus a **Commander** badge on the tile. The Scoring dialog leads with the full pipeline formula, legend, and a live worked example.  
-Exclusions / manual inclusions still reshape raw (active contributions re-summed with diminishing returns). Combo math is **unchanged**.
+Exclusions / manual inclusions still reshape raw (active contributions re-ranked; the new top 5 are full weight). Hover tips only note “counts at X%” for the 6th+ card. Combo math is **unchanged**.
 
 Rationale / prior art: Wizards Game Changers + Brackets, Spellbook bracket tags, Scryfall Tagger weights, Canadian Highlander–style transparent tables, ScrollVault multi-signal brackets — see `docs/card-contribution-reform-proposal.md` in the project store.
 

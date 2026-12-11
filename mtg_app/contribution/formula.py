@@ -12,7 +12,7 @@ from .magnitude import magnitude_detail_for_category
 
 # Bump when weights.yaml / magnitude / clip / kappa change so Streamlit
 # session_state analyses (and any future cache_data keys) are invalidated.
-FORMULA_VERSION = "contrib-v2-2026-12-10-ramp-cmc"
+FORMULA_VERSION = "contrib-v3-2026-12-10-diminish-top5"
 
 _WEIGHTS_PATH = Path(__file__).with_name("weights.yaml")
 
@@ -146,24 +146,49 @@ def card_contribution(
     }
 
 
-def diminishing_sum(
-    contributions: list[float], *, kappa: float | None = None, weights: dict[str, Any] | None = None
+def _diminish_full_count(weights: dict[str, Any]) -> int:
+    try:
+        return max(0, int(weights.get("diminish_full_count") or 5))
+    except (TypeError, ValueError):
+        return 5
+
+
+def diminish_factor(
+    index: int,
+    *,
+    kappa: float | None = None,
+    weights: dict[str, Any] | None = None,
+    full_count: int | None = None,
 ) -> float:
-    """Sum contributions with soft diminishing returns after sorting desc."""
+    """Weight for the index-th contribution after sorting desc (0-based).
+
+    The first ``full_count`` cards (default 5) count at 1.0. Cards past that
+    use ``1 / (1 + kappa * (rank - full_count))`` with 1-based ``rank``.
+    """
     w = weights if weights is not None else load_weights()
     k = float(w.get("diminish_kappa") if kappa is None else kappa)
+    free = _diminish_full_count(w) if full_count is None else max(0, int(full_count))
+    rank = max(int(index), 0) + 1  # 1-based among sorted contributions
+    excess = max(0, rank - free)
+    if excess == 0:
+        return 1.0
+    return 1.0 / (1.0 + k * excess)
+
+
+def diminishing_sum(
+    contributions: list[float],
+    *,
+    kappa: float | None = None,
+    weights: dict[str, Any] | None = None,
+    full_count: int | None = None,
+) -> float:
+    """Sum contributions: top ``full_count`` full weight, then soft diminish."""
+    w = weights if weights is not None else load_weights()
     ordered = sorted((float(x) for x in contributions), reverse=True)
     total = 0.0
     for i, val in enumerate(ordered):
-        total += val / (1.0 + k * i)
+        total += val * diminish_factor(i, kappa=kappa, weights=w, full_count=full_count)
     return float(total)
-
-
-def diminish_factor(index: int, *, kappa: float | None = None, weights: dict[str, Any] | None = None) -> float:
-    """Weight applied to the index-th contribution after sorting desc (0 = full)."""
-    w = weights if weights is not None else load_weights()
-    k = float(w.get("diminish_kappa") if kappa is None else kappa)
-    return 1.0 / (1.0 + k * max(int(index), 0))
 
 
 def score_category_rows(
