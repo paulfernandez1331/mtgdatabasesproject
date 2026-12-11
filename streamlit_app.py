@@ -4247,13 +4247,23 @@ def main() -> None:
         st.session_state.mongo_ok = False
         st.session_state.mongo_msg = str(e)
         _render_top_bar()
-        st.error(str(e), icon=":material/error:")
+        st.error("MongoDB is not configured", icon=":material/error:")
+        st.markdown(str(e))
+        st.info(
+            "On Streamlit Community Cloud, open **App settings → Secrets** and "
+            "set `MONGODB_URI` (read-only Atlas user). See **DEPLOY.md**."
+        )
         st.stop()
     except Exception as e:
         st.session_state.mongo_ok = False
         st.session_state.mongo_msg = str(e)
         _render_top_bar()
         st.error(f"MongoDB connection failed: {e}", icon=":material/error:")
+        st.info(
+            "If this is Streamlit Cloud, confirm Atlas Network Access allows "
+            "`0.0.0.0/0` and that Secrets contain a read-only `MONGODB_URI`. "
+            "See **DEPLOY.md**."
+        )
         st.stop()
 
     _render_top_bar()

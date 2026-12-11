@@ -1,14 +1,34 @@
+# Secrets — never commit
 .env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Python
 .venv/
 venv/
 __pycache__/
 *.py[cod]
+*$py.class
 *.egg-info/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-.streamlit/secrets.toml
-node_modules/
+.coverage
+htmlcov/
+
+# Local ETL backups / bulk dumps (large; not for GitHub)
+data/
+*.jsonl
+
+# Caches / logs / OS
+*.log
+.DS_Store
+Thumbs.db
+.cache/
+__screenshots_tmp__/
+
+# Local-only tooling / drive scripts (not part of the app)
 inspect-schema.mjs
 inspect-tags.mjs
 test-mongo-connections.mjs
@@ -21,9 +41,7 @@ _fetch_community_decks.py
 _verify_and_report.py
 package.json
 package-lock.json
-*.log
-.DS_Store
-data/
+node_modules/
 scripts/refresh_variants_last_run.json
 scripts/refresh_cards_last_run.json
 scripts/refresh_cards_last_dry_run.json

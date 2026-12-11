@@ -15,34 +15,44 @@ class ConfigError(RuntimeError):
     pass
 
 
-def _load_uri() -> str:
-    # Prefer Streamlit secrets when available; fall back to env / dotenv.
-    uri = os.environ.get("MONGODB_URI", "").strip()
+def _secret_mongodb_uri() -> str:
+    """Read MONGODB_URI from Streamlit secrets when the runtime provides them."""
     try:
         import streamlit as st
 
-        if hasattr(st, "secrets"):
-            try:
-                secret = st.secrets.get("MONGODB_URI", "")
-                if secret:
-                    uri = str(secret).strip()
-            except Exception:
-                pass
+        if not hasattr(st, "secrets"):
+            return ""
+        # st.secrets may raise if no secrets file / Cloud secrets are configured.
+        secret = st.secrets.get("MONGODB_URI", "")
+        return str(secret or "").strip()
     except Exception:
-        pass
+        return ""
 
+
+def _load_uri() -> str:
+    """Resolve the read-only Mongo URI.
+
+    Order: Streamlit secrets → process env → ``.env`` via python-dotenv.
+    Never reads ``MONGODB_URI_WRITE`` (ETL-only).
+    """
+    uri = _secret_mongodb_uri()
+    if not uri:
+        uri = os.environ.get("MONGODB_URI", "").strip()
     if not uri:
         from dotenv import load_dotenv
 
         load_dotenv()
         uri = os.environ.get("MONGODB_URI", "").strip()
 
-    if not uri or uri.startswith("PASTE_"):
+    if not uri or uri.startswith("PASTE_") or "PASSWORD" in uri and "READONLY_USER" in uri:
         raise ConfigError(
-            "MONGODB_URI is missing. Set it in .env or Streamlit secrets "
-            "(read-only Atlas URI only)."
+            "MONGODB_URI is not configured.\n\n"
+            "• Streamlit Community Cloud: App settings → Secrets, set "
+            'MONGODB_URI = "mongodb+srv://…" (read-only Atlas user).\n'
+            "• Local: copy .streamlit/secrets.toml.example → "
+            ".streamlit/secrets.toml, or set MONGODB_URI in a .env file.\n"
+            "See DEPLOY.md for Atlas IP allowlist (0.0.0.0/0) and deploy steps."
         )
-    # Hard guard: never accept the write URI env by mistake.
     return uri
 
 

@@ -50,10 +50,20 @@ You can also set `MONGODB_URI` via Streamlit secrets (`.streamlit/secrets.toml`)
 ## Run
 
 ```bash
+# Option A — Streamlit secrets (recommended; same shape as Cloud)
+copy .streamlit\secrets.toml.example .streamlit\secrets.toml
+# edit .streamlit/secrets.toml with your read-only URI
+
+# Option B — .env
+copy .env.example .env
+# edit .env
+
 .\.venv\Scripts\streamlit.exe run streamlit_app.py
 ```
 
 Open the local URL Streamlit prints (usually `http://localhost:8501`).
+
+**Deploy:** see **[DEPLOY.md](DEPLOY.md)** for Streamlit Community Cloud (public GitHub repo, Secrets paste, Atlas `0.0.0.0/0`).
 
 ## Data (read-only at runtime)
 
