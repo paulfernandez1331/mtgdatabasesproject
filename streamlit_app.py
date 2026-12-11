@@ -30,8 +30,8 @@ st.set_page_config(
 DECK_COLORS = ["#2DD4BF", "#F59E0B", "#38BDF8", "#F472B6", "#A3E635", "#FB7185"]
 CAT_ORDER = list(CATEGORY_ORDER)
 CAT_LABELS_ORDERED = [CATEGORY_LABELS[k] for k in CAT_ORDER]
-# Short unique radar axis labels (must stay distinct — no duplicate ring names).
-# Keep adjacent axes short so bottom labels (Prot / Recur) don't collide.
+# Short radar *axis* labels only — ring text must stay compact so adjacent
+# names (esp. bottom rim) don't collide. Hover tooltips use CATEGORY_LABELS.
 RADAR_AXIS_LABELS = {
     "removal": "Spot removal",
     "board_wipes": "Board wipes",
@@ -2145,8 +2145,7 @@ def _radar_option(pod: list[dict], colors: list[str]) -> dict:
         for c in CAT_ORDER:
             f = _tip_cell_fields(pod, colors, i, c)
             tip_lines.append(
-                f"{RADAR_AXIS_LABELS.get(c, CATEGORY_LABELS[c])}: "
-                f"{f['adjusted']} ({f['rank']})"
+                f"{CATEGORY_LABELS[c]}: {f['adjusted']} ({f['rank']})"
             )
         series_data.append(
             {
