@@ -2819,8 +2819,15 @@ def _init_state() -> None:
     # deck_key -> category -> list[oracle_id|variant_id]
     ss.setdefault("category_exclusions", {})
     ss.setdefault("category_inclusions", {})
+    # Durable category weights (not tied to dialog widget lifetime).
+    # Dialog sliders use w_* keys that vanish when the dialog unmounts
+    # (Streamlit persist_state default None); this dict is the source of truth.
+    ss.setdefault(
+        "category_weights", {c: float(DEFAULT_WEIGHTS[c]) for c in CAT_ORDER}
+    )
+    ss.setdefault("weights_dialog_open", False)
     for c in CAT_ORDER:
-        ss.setdefault(f"w_{c}", DEFAULT_WEIGHTS[c])
+        ss.setdefault(f"w_{c}", float(ss["category_weights"].get(c, DEFAULT_WEIGHTS[c])))
 
 
 def _clean_override_store(store: dict | None) -> dict[str, dict[str, list[str]]]:
@@ -2940,7 +2947,70 @@ def _reset_all_exclusions() -> None:
 
 
 def _current_weights() -> dict[str, float]:
-    return {c: float(st.session_state.get(f"w_{c}", DEFAULT_WEIGHTS[c])) for c in CAT_ORDER}
+    """Category weights for scoring — durable session dict, not dialog widgets."""
+    stored = st.session_state.get("category_weights")
+    if not isinstance(stored, dict):
+        stored = {c: float(DEFAULT_WEIGHTS[c]) for c in CAT_ORDER}
+        st.session_state.category_weights = stored
+    out: dict[str, float] = {}
+    for c in CAT_ORDER:
+        raw = stored.get(c, DEFAULT_WEIGHTS[c])
+        try:
+            out[c] = float(raw)
+        except (TypeError, ValueError):
+            out[c] = float(DEFAULT_WEIGHTS[c])
+    return out
+
+
+def _sync_weight_from_widget(cat: str) -> None:
+    """on_change: copy dialog slider into durable category_weights, then full rerun."""
+    ss = st.session_state
+    weights = ss.setdefault(
+        "category_weights", {c: float(DEFAULT_WEIGHTS[c]) for c in CAT_ORDER}
+    )
+    try:
+        weights[cat] = float(ss.get(f"w_{cat}", DEFAULT_WEIGHTS[cat]))
+    except (TypeError, ValueError):
+        weights[cat] = float(DEFAULT_WEIGHTS[cat])
+    # Dialog is a fragment; force a full app rerun so ranking/radar/heatmap refresh.
+    st.rerun(scope="app")
+
+
+def _flush_weight_widgets_to_durable() -> None:
+    """Copy any live w_* slider values into category_weights."""
+    stored = st.session_state.setdefault(
+        "category_weights", {c: float(DEFAULT_WEIGHTS[c]) for c in CAT_ORDER}
+    )
+    for c in CAT_ORDER:
+        key = f"w_{c}"
+        if key not in st.session_state:
+            continue
+        try:
+            stored[c] = float(st.session_state[key])
+        except (TypeError, ValueError):
+            pass
+
+
+def _open_weights_dialog() -> None:
+    """Seed widget keys from durable store once, then mount the drawer."""
+    durable = _current_weights()
+    for c in CAT_ORDER:
+        st.session_state[f"w_{c}"] = float(durable[c])
+    st.session_state.weights_dialog_open = True
+
+
+def _close_weights_dialog() -> None:
+    """on_dismiss: keep durable weights; drop the open flag."""
+    _flush_weight_widgets_to_durable()
+    st.session_state.weights_dialog_open = False
+
+
+def _reset_category_weights() -> None:
+    fresh = {c: float(DEFAULT_WEIGHTS[c]) for c in CAT_ORDER}
+    st.session_state.category_weights = fresh
+    for c in CAT_ORDER:
+        st.session_state[f"w_{c}"] = fresh[c]
+
 
 
 def _close_add_cards_dialog() -> None:
@@ -3299,21 +3369,41 @@ overall = Σ (score'_cat × weight_cat) / Σ weight_cat</div>
         st.rerun()
 
 
-@st.dialog("Category weights", width="small", position="right")
+@st.dialog(
+    "Category weights",
+    width="small",
+    position="right",
+    on_dismiss=_close_weights_dialog,
+)
 def _weights_dialog() -> None:
     st.caption("Overall score = weighted average of category scores.")
-    if st.button("Reset weights", icon=":material/restart_alt:", width="stretch"):
-        for c in CAT_ORDER:
-            st.session_state[f"w_{c}"] = DEFAULT_WEIGHTS[c]
-        st.rerun()
+    if st.button(
+        "Reset weights",
+        icon=":material/restart_alt:",
+        width="stretch",
+        key="reset_category_weights",
+        on_click=_reset_category_weights,
+    ):
+        st.rerun(scope="app")
+    # Do NOT re-seed w_* from durable on every dialog render — that clobbers the
+    # widget value during fragment reruns before on_change can flush it.
+    durable = _current_weights()
     for c in CAT_ORDER:
+        key = f"w_{c}"
+        if key not in st.session_state:
+            st.session_state[key] = float(durable[c])
         st.slider(
             CATEGORY_LABELS[c],
             min_value=0.0,
             max_value=2.0,
             step=0.05,
-            key=f"w_{c}",
+            key=key,
+            persist_state="session",
+            on_change=_sync_weight_from_widget,
+            args=(c,),
         )
+    # Fragment / full reruns: keep durable in lockstep with live widgets.
+    _flush_weight_widgets_to_durable()
     st.caption("Changes apply immediately to the current pod ranking.")
 
 
@@ -3342,19 +3432,22 @@ def _render_top_bar() -> None:
             ):
                 _how_scoring_dialog()
         with b2:
-            if st.button(
+            st.button(
                 "Weights",
                 icon=":material/tune:",
                 help="Category weights",
                 key="open_weights",
                 width="stretch",
-            ):
-                _weights_dialog()
+                on_click=_open_weights_dialog,
+            )
         with b3:
             if st.session_state.mongo_ok:
                 st.badge("Mongo ready", icon=":material/check_circle:", color="green")
             else:
                 st.badge("Mongo", icon=":material/error:", color="red")
+    # Keep the drawer mounted across full-app reruns (slider → score refresh).
+    if st.session_state.get("weights_dialog_open"):
+        _weights_dialog()
 
 
 def _slot_status_chips(meta: dict | None, mode: str, paste: str, url: str) -> str:
