@@ -98,16 +98,13 @@ Tag membership is unchanged (slug → category). The **raw signal is no longer a
 For each tagged card in a category:
 
 $$
-\operatorname{contrib} = \operatorname{clip}(S \times M \times T \times R \times G \times C,\ 0.15,\ 8)
+\mathrm{contrib} = \mathrm{clip}(S \times M \times T \times R \times G \times C,\ 0.15,\ 8)
 $$
 
-Then `raw(category)` sorts contributions descending. The **first 5** count at full weight; only cards past the 5th diminish:
+Then `raw(category)` sorts contributions descending. The **first 5** count at full weight; only cards past the 5th diminish ($k$ is 1-based):
 
 $$
-w_k = 1 \text{ for } k \le 5,\quad
-w_k = \frac{1}{1 + \kappa (k - 5)} \text{ otherwise,}
-\quad \kappa \approx 0.55
-\quad\text{($k$ is 1-based).}
+w_k = 1 \text{ for } k \le 5,\quad w_k = \frac{1}{1 + \kappa (k - 5)} \text{ otherwise},\quad \kappa \approx 0.55
 $$
 
 | Factor | Source | Notes |
@@ -150,11 +147,7 @@ Category mapping tweaks:
 For each contained Spellbook variant:
 
 $$
-w = \left(\frac{2}{n_{\mathrm{eff}}}\right)^{2.5}
-\cdot e^{-0.22 \cdot \mathrm{MV}}
-\cdot \mathrm{bracket}
-\cdot \bigl(1 + \ln(1 + \mathrm{pop})\bigr)
-\cdot \mathrm{tier}
+w = \left(\frac{2}{n_{\mathrm{eff}}}\right)^{2.5} \cdot e^{-0.22 \cdot \mathrm{MV}} \cdot \mathrm{bracket} \cdot (1 + \ln(1 + \mathrm{pop})) \cdot \mathrm{tier}
 $$
 
 - **$n$** = non-commander pieces; **$n_{\mathrm{eff}} = \max(n, 2)$** (commander always-available floor).

@@ -269,7 +269,7 @@ Examples:
 For each card in a category:
 
 $$
-\operatorname{contrib} = \operatorname{clip}(S \times M \times T \times R \times G \times C,\ 0.15,\ 8)
+\mathrm{contrib} = \mathrm{clip}(S \times M \times T \times R \times G \times C,\ 0.15,\ 8)
 $$
 
 | Factor | Meaning |
@@ -281,13 +281,10 @@ $$
 | $G$ | Game Changer flag ×1.25 |
 | $C$ | Commander boost (~1.5–2.3 by category) |
 
-Category **raw** is a diminishing sum of contributions: the top 5 keep full weight; thereafter
+Category **raw** is a diminishing sum of contributions: the top 5 keep full weight; thereafter ($k$ is 1-based):
 
 $$
-w_k = \frac{1}{1 + \kappa (k - 5)}
-\quad\text{with}\quad
-\kappa \approx 0.55
-\quad\text{($k$ is 1-based).}
+w_k = \frac{1}{1 + \kappa (k - 5)}, \quad \kappa \approx 0.55
 $$
 
 ### 5.3 Worked example — Seven Drop Tribal, Non-combat damage
@@ -304,7 +301,7 @@ Deck: bundled sample **Seven Drop Tribal**. After mapping `burn-any` / `impact-e
 All four sit in the top-5 full-weight band, so:
 
 $$
-\operatorname{raw}_{\mathrm{drain}} \approx 2.11 + 2.03 + 2.03 + 2.03 = 8.21
+\mathrm{raw}_{\mathrm{drain}} \approx 2.11 + 2.03 + 2.03 + 2.03 = 8.21
 $$
 
 (Previously these cards were Removal-only because Tagger used `burn-any` instead of `burn-player` — a mapping bug fixed in the category-oracle pass.)
@@ -314,35 +311,30 @@ $$
 For each Spellbook variant fully in the deck:
 
 $$
-w = \left(\frac{2}{n_{\mathrm{eff}}}\right)^{2.5}
-\cdot e^{-0.22 \cdot \mathrm{MV}}
-\cdot \mathrm{bracket}
-\cdot \bigl(1 + \ln(1 + \mathrm{pop})\bigr)
-\cdot \mathrm{tier}
+w = \left(\frac{2}{n_{\mathrm{eff}}}\right)^{2.5} \cdot e^{-0.22 \cdot \mathrm{MV}} \cdot \mathrm{bracket} \cdot (1 + \ln(1 + \mathrm{pop})) \cdot \mathrm{tier}
 $$
 
-- $n_{\mathrm{eff}} = \max(n_{\mathrm{noncmd}},\, 2)$ where $n_{\mathrm{noncmd}}$ is the count of non-commander pieces  
-- $\mathrm{MV}$ = sum of piece CMCs (including commander)  
-- $\mathrm{tier}$ = max over `produces`: S 1.75 / A 1.35 / B 1.0 / C 0.65  
+- $n_{\mathrm{eff}} = \max(n_{\mathrm{noncmd}}, 2)$ where $n_{\mathrm{noncmd}}$ is the count of non-commander pieces
+- $\mathrm{MV}$ = sum of piece CMCs (including commander)
+- $\mathrm{tier}$ = max over `produces`: S 1.75 / A 1.35 / B 1.0 / C 0.65
 
-Combo **category score** uses an absolute Michaelis–Menten scale
+Combo **category score** uses an absolute Michaelis–Menten scale (not share-of-leader), so combo density is comparable across pods. Radar stays 0–100.
 
 $$
 100 \cdot \frac{\mathrm{raw}}{\mathrm{raw} + 2}
 $$
 
-(not share-of-leader), so combo density is comparable across pods. Radar stays 0–100.
-
 ### 5.5 Pod-relative scoring and opponent pressure
 
-- **Tag categories** (share-of-leader; leader = 100; all-zero → 0):
+**Tag categories** (share-of-leader; leader = 100; all-zero → 0):
 
 $$
 \mathrm{score} = 100 \times \frac{\mathrm{raw}}{\max_{\mathrm{pod}}(\mathrm{raw})}
 $$
 
-- **Opponent multipliers:** after base scores, selected categories are scaled in the band $0.75$–$1.25$ from mean opponent strengths (e.g. interaction/silence up vs high combo; stax up vs combo only).  
-- **Overall:** weighted mean of adjusted category scores (UI sliders $0$–$2$, default $1$).
+**Opponent multipliers:** after base scores, selected categories are scaled in the band $0.75$–$1.25$ from mean opponent strengths (e.g. interaction/silence up vs high combo; stax up vs combo only).
+
+**Overall:** weighted mean of adjusted category scores (UI sliders $0$–$2$, default $1$).
 
 ---
 
