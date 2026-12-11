@@ -1190,6 +1190,38 @@ div[class*="st-key-contrib_section"] div[class*="st-key-excl_"] button {
   font-size: 0.9rem; font-weight: 700; color: var(--ink);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.combo-produces-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+  margin: 0.1rem 0 0.05rem;
+}
+.combo-produces-chips .prod-chip {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 650;
+  line-height: 1.25;
+  padding: 0.14rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid rgba(94, 234, 212, 0.35);
+  background: rgba(45, 212, 191, 0.10);
+  color: #99F6E4;
+}
+.combo-produces-chips .prod-chip.tier-S {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(251, 191, 36, 0.12);
+  color: #FDE68A;
+}
+.combo-produces-chips .prod-chip.tier-A {
+  border-color: rgba(56, 189, 248, 0.5);
+  background: rgba(56, 189, 248, 0.12);
+  color: #BAE6FD;
+}
+.combo-produces-chips .prod-chip.tier-C {
+  border-color: rgba(148, 163, 184, 0.45);
+  background: rgba(148, 163, 184, 0.12);
+  color: #CBD5E1;
+}
 .combo-row-head .stats {
   font-size: 0.74rem; color: var(--muted); line-height: 1.3;
   display: flex; flex-wrap: wrap; gap: 0.15rem 0.55rem;
@@ -1744,18 +1776,38 @@ def _combo_thumb_html(piece: dict) -> str:
     )
 
 
+def _combo_produces_chips_html(combo: dict) -> str:
+    """All Spellbook produces as chips (no +N more truncation)."""
+    primary = str(combo.get("produces") or "")
+    all_p = [str(p) for p in (combo.get("produces_all") or []) if p]
+    if primary and primary not in all_p:
+        all_p = [primary] + all_p
+    if not all_p and primary:
+        all_p = [primary]
+    if not all_p:
+        all_p = ["Combo"]
+    # Dedupe preserving order.
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for p in all_p:
+        if p in seen:
+            continue
+        seen.add(p)
+        ordered.append(p)
+    from mtg_app.combos import tier_letter_for_produce
+
+    chips = []
+    for p in ordered:
+        letter = tier_letter_for_produce(p)
+        cls = "prod-chip"
+        if letter in ("S", "A", "C"):
+            cls += f" tier-{letter}"
+        chips.append(f'<span class="{cls}">{_esc(p)}</span>')
+    return '<div class="combo-produces-chips">' + "".join(chips) + "</div>"
+
+
 def _combo_row_html(combo: dict) -> str:
     produces = _esc(combo.get("produces") or "Combo")
-    extras = [
-        _esc(p)
-        for p in (combo.get("produces_all") or [])[1:3]
-        if p and str(p) != combo.get("produces")
-    ]
-    produces_bit = produces
-    if extras:
-        produces_bit += (
-            f' <span style="color:#64748B;font-weight:600;">(+{len(extras)} more)</span>'
-        )
     weight = float(combo.get("weight") or 0.0)
     n_cards = int(combo.get("n_cards") or 0)
     n_cmd = int(combo.get("n_commanders") or 0)
@@ -1772,6 +1824,12 @@ def _combo_row_html(combo: dict) -> str:
     total_mv = float(combo.get("total_mv") or 0.0)
     bracket = _esc(combo.get("bracketTag") or "—")
     pop = combo.get("popularity", 0)
+    tier = _esc(str(combo.get("tier") or "B"))
+    tier_mult = combo.get("tier_mult")
+    try:
+        tier_bit = f"tier <b>{tier}</b> ×{float(tier_mult):.2f}"
+    except (TypeError, ValueError):
+        tier_bit = f"tier <b>{tier}</b>"
     card_names = combo.get("card_names") or [
         (p.get("name") or "?") for p in (combo.get("card_rows") or [])
     ]
@@ -1782,9 +1840,11 @@ def _combo_row_html(combo: dict) -> str:
     return (
         f'<div class="{row_cls}">'
         '<div class="combo-row-head">'
-        f'<div class="produces">{produces_bit}{badge}</div>'
+        f'<div class="produces">{produces}{badge}</div>'
+        f"{_combo_produces_chips_html(combo)}"
         '<div class="stats">'
         f"<span>weight <b>{weight:.4f}</b></span>"
+        f"<span>{tier_bit}</span>"
         f"<span>{card_count_label}</span>"
         f"<span>MV <b>{total_mv:.1f}</b></span>"
         f"<span>bracket <b>{bracket}</b></span>"
@@ -3112,8 +3172,9 @@ def _add_cards_dialog(deck_key: str, category: str, analysis) -> None:
 
 
 def _scoring_worked_example_html() -> str:
-    """Live Workshop ramp example so the dialog matches current formula numbers."""
+    """Live Workshop ramp + combo examples so the dialog matches current formula numbers."""
     from mtg_app.contribution.formula import card_contribution
+    from mtg_app.scoring import combo_absolute_score, combo_piece_weight
 
     workshop = card_contribution(
         category="ramp",
@@ -3140,6 +3201,30 @@ def _scoring_worked_example_html() -> str:
     )
     wf = workshop["factors"]
     vf = vault["factors"]
+    # High Tide-ish: n=2, MV≈8, bracket O, pop~3659, produces include infinite mana → A.
+    high_tide_w = combo_piece_weight(
+        2,
+        8.0,
+        popularity=3659.0,
+        bracket_tag="O",
+        produces=[
+            "Infinite creature ETB",
+            "Infinite mana lands you control can produce",
+        ],
+    )
+    # Same shape at MV 13 (e.g. Mana Reflection line) — gentler k=0.22 keeps it alive.
+    heavy_w = combo_piece_weight(
+        2,
+        13.0,
+        popularity=3659.0,
+        bracket_tag="O",
+        produces=[
+            "Infinite creature ETB",
+            "Infinite mana lands you control can produce",
+        ],
+    )
+    # Tiny precon stub raw → absolute MM, not fake 100 in a solo-combo pod.
+    stub_score = combo_absolute_score(0.16)
     return f"""
 <div class="worked">
   <strong>Worked example — Mishra's Workshop (ramp)</strong><br/>
@@ -3156,6 +3241,13 @@ def _scoring_worked_example_html() -> str:
   Same path for <strong>Mana Vault</strong> (CMC 1 rock): raw {vf['raw_uncapped']}
   → <strong>+{float(vault['contribution']):.1f}</strong>
   — Workshop outscores Vault because CMC&nbsp;0 premium &gt; CMC&nbsp;1 band.
+  <br/><br/>
+  <strong>Combo</strong> — High Tide shape (n=2, MV&nbsp;8, pop&nbsp;3659, max tier&nbsp;A from infinite mana):
+  weight <strong>{high_tide_w:.3f}</strong>.
+  Same package at MV&nbsp;13 still weighs <strong>{heavy_w:.3f}</strong>
+  (~{100.0 * heavy_w / high_tide_w:.0f}% of the MV&nbsp;8 line under k=0.22).
+  A precon stub raw 0.16 maps to combo score <strong>{stub_score:.0f}</strong>
+  via 100·raw/(raw+2) — not a fake 100 when it is the only combo deck in the pod.
 </div>
 """
 
@@ -3166,13 +3258,17 @@ def _how_scoring_dialog() -> None:
         f"""
 <div class="scoring-sheet">
   <h3>Pipeline</h3>
-  <p>Scores are <strong>relative to this pod</strong>, not a global EDH ladder.
+  <p>Tag categories are <strong>relative to this pod</strong> (share of leader).
+  <strong>Combo</strong> uses an absolute saturating scale (pod-independent).
   Tag membership is unchanged; each card’s category signal is a weighted contribution.</p>
   <div class="formula-block">contrib = clip( S × M × T × role × GC × Commander , 0.15 … 8 )
-raw(category) = Σ weight_k · contrib_k                 // sorted desc
+raw(tag cat) = Σ weight_k · contrib_k                 // sorted desc
   weight_k = 1                     if k ≤ 5
            = 1 / (1 + κ·(k−5))     if k > 5            // κ ≈ 0.55
-score_cat = 100 × raw / max_pod(raw)          // share of leader
+score_cat = 100 × raw / max_pod(raw)          // share of leader (tag cats)
+combo_w = (2/n_eff)^2.5 × e^(-0.22·MV) × bracket × pop × tier   // tier = max produces
+combo_raw = Σ combo_w
+score_combo = 100 × combo_raw / (combo_raw + 2)       // absolute MM scale
 score'_cat = score_cat × opponent_mult         // mult ∈ [0.75, 1.25]
 overall = Σ (score'_cat × weight_cat) / Σ weight_cat</div>
   <h3>Legend</h3>
@@ -3186,10 +3282,15 @@ overall = Σ (score'_cat × weight_cat) / Σ weight_cat</div>
     <tr><td class="sym">Commander</td><td>Command-zone availability</td><td>1.0 or 1.5–2.3</td><td>by-category map in <code>weights.yaml</code></td></tr>
     <tr><td class="sym">κ</td><td>Diminishing returns after the top 5</td><td>≈ 0.55</td><td><code>weights.yaml</code> (<code>diminish_full_count: 5</code>)</td></tr>
     <tr><td class="sym">clip</td><td>Per-card soft cap</td><td>0.15…8</td><td><code>weights.yaml</code></td></tr>
+    <tr><td class="sym">tier</td><td>Combo result tier (max of produces)</td><td>S1.75 / A1.35 / B1 / C0.65</td><td>Spellbook <code>produces</code></td></tr>
+    <tr><td class="sym">MM</td><td>Combo absolute scale</td><td>100·raw/(raw+2)</td><td>pod-independent</td></tr>
   </table>
   {_scoring_worked_example_html()}
-  <p style="margin-top:0.75rem;margin-bottom:0">Combos still use the Spellbook compactness / MV / bracket formula (unchanged).
-  Database access is <strong>read-only</strong>. Hover a contributor tile for the same factor table.</p>
+  <p style="margin-top:0.75rem;margin-bottom:0">
+  <strong>Combo</strong> uses Spellbook compactness + gentler MV (k=0.22) + result tiers,
+  then an absolute saturating score (not share-of-leader). All <code>produces</code> results
+  show as chips on each combo row. Database access is <strong>read-only</strong>.
+  </p>
 </div>
 """
     )

@@ -82,16 +82,18 @@ def test_high_power_pod_beats_quick_draw():
 def test_default_four_pod_ordering_smoke(all_sample_analyses):
     names, analyses = all_sample_analyses
     # Manifest keeps precons first: Veloci, Eldrazi, Food, Quick Draw.
+    # After combo absolute MM, Veloci no longer gets a fake Combo 100 —
+    # Eldrazi leads, Food passes Veloci, Quick Draw last.
     pod = analyses[:4]
     results = relative_pod_scores(pod)
     ranked = sorted(
         ((str(r.get("name")), float(r.get("overall") or 0.0)) for r in results),
         key=lambda kv: -kv[1],
     )
-    assert ranked[-1][0] == "Quick Draw"
-    assert ranked[0][0] in {
-        "Veloci-Ramp-Tor",
+    assert [n for n, _ in ranked] == [
         "Eldrazi Unbound",
         "Food and Fellowship",
-    }
+        "Veloci-Ramp-Tor",
+        "Quick Draw",
+    ]
     assert set(names[:4]) == {n for n, _ in ranked}

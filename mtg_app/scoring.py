@@ -16,11 +16,12 @@ from .categories import (
     CATEGORY_WEIGHTS,
     slug_categories,
 )
-from .combos import filter_combos_for_deck
+from .combos import filter_combos_for_deck, result_tier_for_produces
 from .contribution import (
     FORMULA_VERSION,
     card_contribution,
     diminishing_sum,
+    load_weights,
     score_category_rows,
 )
 from .db import (
@@ -331,27 +332,55 @@ def commander_oracle_id_set(
     return out
 
 
+def _combo_cfg() -> dict[str, Any]:
+    return dict((load_weights().get("combo") or {}))
+
+
 def combo_piece_weight(
     n_cards: int,
     total_mv: float,
     *,
     popularity: float = 0.0,
     bracket_tag: str | None = None,
+    produces: list[Any] | None = None,
+    mv_k: float | None = None,
+    apply_tier: bool = True,
 ) -> float:
-    """Weight one contained combo by compactness + cheapness.
+    """Weight one contained combo by compactness + cheapness + result tier.
 
     ``n_cards`` is the *weighting* piece count: non-commander cards only.
     Floor ``n_eff = max(n, 2)`` so a commander + 1 other card does not explode
     to (2/1)^2.5 and cannot outrank a true 2-card non-commander package on
     compactness alone (commander MV still lands in ``total_mv``).
+
+    MV decay uses ``combo.mv_k`` from weights.yaml (Phase-1 default 0.22).
+    When ``apply_tier``, multiply by the max result-tier among ``produces``.
     """
+    cfg = _combo_cfg()
+    k = float(cfg.get("mv_k", 0.22) if mv_k is None else mv_k)
     n_eff = max(int(n_cards), 2)
     mv = max(float(total_mv), 0.0)
     compact = (2.0 / n_eff) ** 2.5
-    cheap = math.exp(-0.40 * mv)
+    cheap = math.exp(-k * mv)
     bracket = BRACKET_SCORE.get(str(bracket_tag or ""), 0.6)
     pop = 1.0 + math.log1p(max(popularity, 0.0))
-    return compact * cheap * bracket * pop
+    base = compact * cheap * bracket * pop
+    if not apply_tier:
+        return float(base)
+    tier = result_tier_for_produces(
+        produces, tier_mult=(cfg.get("tier_mult") or None)
+    )
+    return float(base) * float(tier.get("tier_mult") or 1.0)
+
+
+def combo_absolute_score(raw: float, *, mm_k: float | None = None) -> float:
+    """Map combo raw → 0–100 via Michaelis–Menten (pod-independent)."""
+    cfg = _combo_cfg()
+    k = float(cfg.get("mm_k", 2.0) if mm_k is None else mm_k)
+    r = max(float(raw), 0.0)
+    if k <= 0:
+        return 100.0 if r > 0 else 0.0
+    return 100.0 * r / (r + k)
 
 
 def combo_weight_sanity_examples() -> dict[str, dict[str, float]]:
@@ -715,21 +744,26 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
         # Weighting n = non-commander pieces; validity still used total pieces >= 2.
         n_non_commander = max(pieces - n_commander, 0)
         n_eff = max(n_non_commander, 2)
+        produces = list(combo.get("produces") or [])
+        cfg = _combo_cfg()
+        tier_info = result_tier_for_produces(
+            produces, tier_mult=(cfg.get("tier_mult") or None)
+        )
         w = combo_piece_weight(
             n_non_commander,
             total_mv,
             popularity=float(combo.get("popularity") or 0),
             bracket_tag=str(combo.get("bracketTag") or ""),
+            produces=produces,
         )
         combo_score += w
-        produces = combo.get("produces") or []
         label = produces[0] if produces else "combo"
         card_names = ", ".join(p["name"] for p in piece_rows)
         combo_names.append(f"{label} ({card_names})")
         combo_details.append(
             {
                 "produces": label,
-                "produces_all": produces[:8],
+                "produces_all": produces,
                 "cards": card_names,
                 "card_names": [p["name"] for p in piece_rows],
                 "card_rows": piece_rows,
@@ -742,6 +776,8 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
                 "total_mv": total_mv,
                 "weight": w,
                 "contribution": w,
+                "tier": tier_info.get("tier"),
+                "tier_mult": tier_info.get("tier_mult"),
                 "bracketTag": combo.get("bracketTag"),
                 "popularity": combo.get("popularity"),
                 "variant_id": str(combo.get("_id") or ""),
@@ -876,10 +912,16 @@ def relative_pod_scores(
     base_by_deck: list[dict[str, float]] = [{} for _ in effective]
     for cat in cats:
         vals = [float(e["raw"].get(cat, 0.0)) for e in effective]
-        shares = _share_of_leader(vals)
-        for i, s in enumerate(shares):
-            base_by_deck[i][cat] = s * 100.0
+        if cat == "combo":
+            # Absolute Michaelis–Menten scale — not share-of-pod-leader.
+            for i, raw_v in enumerate(vals):
+                base_by_deck[i][cat] = combo_absolute_score(raw_v)
+        else:
+            shares = _share_of_leader(vals)
+            for i, s in enumerate(shares):
+                base_by_deck[i][cat] = s * 100.0
 
+    # Stax / interaction pressure still reads opponents' combo *scores* (absolute).
     mults = opponent_multipliers(base_by_deck)
 
     results: list[dict[str, Any]] = []

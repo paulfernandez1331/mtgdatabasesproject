@@ -16,6 +16,7 @@ Requires `MONGODB_URI` in `.env` (read-only). See `LAUNCH.md` for the dashboard 
 Combo potential is scored from Mongo **`variants`** (Commander Spellbook bulk export), not a live API call from the app.
 
 - Lookup is by Scryfall **`oracle_id`** containment (`$setIsSubset`), then Python filters (≥2 concrete cards, color-identity cover, meaningful `produces`).
+- Combo weight: compactness × `e^(-0.22·MV)` × bracket × popularity × **max result tier** among `produces` (S/A/B/C). Category score is absolute `100·raw/(raw+2)` (not share-of-leader); radar stays 0–100.
 - The Streamlit app uses **`MONGODB_URI` only** (read-only). Never point the app at the write URI.
 
 ### Refreshing `variants`

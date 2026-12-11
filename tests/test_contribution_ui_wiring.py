@@ -162,5 +162,5 @@ def test_missing_formula_version_attr_treated_as_stale():
     assert analyses_need_formula_refresh([bare]) is True
 
 
-def test_formula_version_bumped_for_diminish_top5():
-    assert "diminish-top5" in FORMULA_VERSION or FORMULA_VERSION.startswith("contrib-v3")
+def test_formula_version_bumped_for_combo_reform():
+    assert "combo-reform" in FORMULA_VERSION or FORMULA_VERSION.startswith("contrib-v4")

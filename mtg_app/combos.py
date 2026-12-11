@@ -15,6 +15,104 @@ MEANINGFUL_PRODUCES_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Result-tier classification from Spellbook ``produces`` strings (Phase-1).
+_WIN_EXACT = frozenset(
+    {
+        "win the game",
+        "infinite turns",
+        "infinite combat phases",
+        "infinite combat damage",
+        "infinite damage",
+        "infinite lifeloss",
+        "near-infinite damage",
+        "near-infinite lifeloss",
+        "near-infinite lifeloss for all players",
+        "exile your library",
+        "put all creature cards from your library onto the battlefield tapped",
+    }
+)
+_MANA_KEYS = (
+    "infinite colored mana",
+    "infinite colorless mana",
+    "infinite treasure",
+    "infinite red mana",
+    "infinite green mana",
+    "infinite blue mana",
+    "infinite black mana",
+    "infinite white mana",
+    "infinite mana ",
+    "near-infinite colored mana",
+    "near-infinite colorless mana",
+)
+_DRAW_KEYS = (
+    "infinite card draw",
+    "infinite draw triggers",
+    "infinite looting",
+    "infinite rummaging",
+    "infinite self-mill",
+    "infinite mill",
+    "near-infinite card draw",
+)
+_LIFE_KEYS = (
+    "infinite lifegain",
+    "infinite lifegain triggers",
+    "near-infinite lifegain",
+)
+_DEFAULT_TIER_MULT = {"S": 1.75, "A": 1.35, "B": 1.0, "C": 0.65, "near": 0.9}
+
+
+def tier_letter_for_produce(text: str) -> str:
+    t = (text or "").strip().lower()
+    if not t:
+        return "B"
+    if t in _WIN_EXACT or t.startswith("win the game"):
+        return "S"
+    if "lock" == t or t.startswith("lock"):
+        return "A"
+    if any(k in t for k in _MANA_KEYS) or any(k in t for k in _DRAW_KEYS):
+        return "A"
+    if any(k in t for k in _LIFE_KEYS):
+        return "C"
+    if t.startswith("near-infinite"):
+        return "near"
+    return "B"
+
+
+def result_tier_for_produces(
+    produces: list[Any] | None,
+    *,
+    tier_mult: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """Return best tier among produces (max mult) for Phase-1 combo weighting."""
+    table = dict(_DEFAULT_TIER_MULT)
+    if tier_mult:
+        table.update({str(k): float(v) for k, v in tier_mult.items()})
+    # Track the best (highest) mult among produces. Do not default to B before
+    # scanning — a lone C-tier result must stay C (0.65), not get stuck at B.
+    best_letter: str | None = None
+    best_mult = float("-inf")
+    labels: list[str] = []
+    for p in produces or []:
+        label = str(p or "").strip()
+        if not label:
+            continue
+        labels.append(label)
+        letter = tier_letter_for_produce(label)
+        mult = float(table.get(letter, table.get("B", 1.0)))
+        if best_letter is None or mult > best_mult:
+            best_letter = letter
+            best_mult = mult
+    if best_letter is None:
+        best_letter = "B"
+        best_mult = float(table.get("B", 1.0))
+    display = "B" if best_letter == "near" else best_letter
+    return {
+        "tier": display,
+        "tier_letter": best_letter,
+        "tier_mult": float(best_mult),
+        "produces": labels,
+    }
+
 
 def deck_covers_identity(
     variant_identity: str | None, deck_colors: list[str] | None

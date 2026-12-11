@@ -109,7 +109,7 @@ Then:
 
 **No hand-curated staples YAML** — magnitudes come from tags, oracle text, CMC, and Mongo flags only.  
 Contributor tiles show `+3.2`-style values. Hover tips open a labeled factor table (tag weight / magnitude with the rule that fired / Tagger / role / Game Changer / Commander → product), soft-cap and diminishing-returns notes when applicable, plus a **Commander** badge on the tile. The Scoring dialog leads with the full pipeline formula, legend, and a live worked example.  
-Exclusions / manual inclusions still reshape raw (active contributions re-ranked; the new top 5 are full weight). Hover tips only note “counts at X%” for the 6th+ card. Combo math is **unchanged**.
+Exclusions / manual inclusions still reshape raw (active contributions re-ranked; the new top 5 are full weight). Hover tips only note “counts at X%” for the 6th+ card.
 
 Rationale / prior art: Wizards Game Changers + Brackets, Spellbook bracket tags, Scryfall Tagger weights, Canadian Highlander–style transparent tables, ScrollVault multi-signal brackets — see `docs/card-contribution-reform-proposal.md` in the project store.
 
@@ -127,18 +127,19 @@ Category mapping tweaks:
 
 ### Combo weighting (inside the combo category)
 
-For each contained variant:
+For each contained Spellbook variant:
 
-`weight = (2/n_eff)^2.5 × exp(-0.40 × total_MV) × bracket × (1 + ln(1+popularity))`
+`weight = (2/n_eff)^2.5 × exp(-0.22 × total_MV) × bracket × (1 + ln(1+popularity)) × tier_mult`
 
-- **`n`** = number of **non-commander** cards in the variant (commanders / partners / backgrounds are excluded because they are always available in the command zone).
-- **`n_eff = max(n, 2)`** — floor so a commander + 1 other card does not explode to `(2/1)^2.5` and cannot beat a true 2-card non-commander package on compactness alone.
-- **`total_MV`** = sum of `cards.cmc` for **all** pieces including the commander (missing cmc treated as 3).
+- **`n`** = non-commander pieces; **`n_eff = max(n, 2)`** (commander always-available floor).
+- **`total_MV`** = sum of `cards.cmc` for **all** pieces including the commander.
+- **`tier_mult`** = **max** over `produces` / `produces_all`: S 1.75 (win/damage/turns), A 1.35 (mana/draw/lock), B 1.0 (engines), C 0.65 (lifegain).
+- **Combo raw** = sum of weights (no diminishing returns).
+- **Combo category score** is **absolute**, not share-of-leader: `100 × raw / (raw + 2)` (Michaelis–Menten). Pod-independent; radar stays 0–100.
+- Opponent stax/interaction pressure still reads opponents’ combo scores.
+- UI lists **all** `produces` as chips (no “+N more” truncation).
 
-Validation still requires **≥ 2 resolved cards total** in the variant (the commander counts toward that), so one-card engine stubs (e.g. Stella Lee alone) stay rejected.
-
-Cheap compact combos (e.g. Thassa’s Oracle + Demonic Consultation, MV≈3) dominate; expensive 5-card piles (MV≈18) are tiny.  
-**Category weight for combo defaults to 1.0** (equal to other categories); users can change all weights in the sidebar.
+Validation still requires ≥ 2 resolved cards total. Category weight for combo defaults to **1.0**.
 
 ### Tagger exclusions & manual inclusions (session)
 
@@ -157,7 +158,7 @@ Rules for both:
 
 ### Opponent pressure
 
-After share-of-leader scores, multiply selected categories by a **0.75–1.25** factor from mean opponent strengths (e.g. wipes up vs go-wide; interaction/silence/protection up vs combo; recursion up vs wipes/removal; **stax up vs combo only**). Shown as **vs this pod** badges. No win probabilities or head-to-head matrices.
+After category base scores (share-of-leader for tag cats; absolute MM for combo), multiply selected categories by a **0.75–1.25** factor from mean opponent strengths (e.g. wipes up vs go-wide; interaction/silence/protection up vs combo; recursion up vs wipes/removal; **stax up vs combo only**). Shown as **vs this pod** badges. No win probabilities or head-to-head matrices.
 
 ### Overall
 

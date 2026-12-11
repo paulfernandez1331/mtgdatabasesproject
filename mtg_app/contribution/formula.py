@@ -12,7 +12,7 @@ from .magnitude import magnitude_detail_for_category
 
 # Bump when weights.yaml / magnitude / clip / kappa change so Streamlit
 # session_state analyses (and any future cache_data keys) are invalidated.
-FORMULA_VERSION = "contrib-v3-2026-12-10-diminish-top5"
+FORMULA_VERSION = "contrib-v4-2026-12-11-combo-reform"
 
 _WEIGHTS_PATH = Path(__file__).with_name("weights.yaml")
 

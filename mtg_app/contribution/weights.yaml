@@ -103,6 +103,18 @@ tag_specificity:
   pinger: 1.1
   drain-life: 1.35
 
+# --- Combo category (Spellbook variants; absolute scale, not share-of-leader) ---
+combo:
+  mv_k: 0.22
+  mm_k: 2.0
+  # Max tier among produces_all multiplies the piece weight.
+  tier_mult:
+    S: 1.75   # win / damage / turns / hard race
+    A: 1.35   # infinite mana / draw / lock
+    B: 1.0    # ETB/token/storm engines (default)
+    C: 0.65   # lifegain-ish
+    near: 0.9 # leftover near-infinite softener when not mapped above
+
 # Prefix fallbacks (startswith); applied when no exact slug hit is better.
 tag_specificity_prefixes:
   lockdown-: 1.8
