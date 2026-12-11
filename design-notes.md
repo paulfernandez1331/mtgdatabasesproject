@@ -124,6 +124,14 @@ Category mapping tweaks:
   Not included: `hate-flashback`, `hate-instant` / `hate-sorcery` (already under stax where relevant; not silence timing hate).
 - **Tutors** uses an **explicit include list** (no `tutor-*` prefix). Counts card/type/quality searches (`tutor-card`, `tutor-creature*`, `tutor-artifact*`, `tutor-enchantment*`, instants/sorceries, colors, `tutor-mv`, `tutor-cast`, etc.).  
   Excludes land/ramp/fetch tutors (`tutor-land-*`, `tutor-land-basic`, `tutor-artifact-land`), destination-only tags shared with land tutors (`tutor-to-hand` / `battlefield` / `top` / …), `tutor-self`, partner/named-pair tutors (`tutors-by-name`), and targets (`tutored-by-name`).
+- **Non-combat damage (drain)** exact slugs: `burn-player`, `burn-player-each`, **`burn-any`**, **`impact-effect`**, **`damage-increaser`**, `opponent-loses-life`, `drain-life`, `pinger`, `blood-artist-ability` (+ `drain-*` prefix).  
+  `burn-any` / `impact-effect` catch ETB / trigger burn to any target (Terror of the Peaks, Drakuseth, Omnath, Sarkhan’s Unsealing) that Tagger often never tags as `burn-player`. Still also map under Removal via the `burn-any` prefix.
+- **Ramp** adds **`cost-reducer`** (+ `cost-reducer-*` prefix) for Baral / Electromancer-style tax cuts.
+- **Card draw** adds **`loot` / `rummage` / `repeatable-loot` / `repeatable-rummage`**, and **`extra-turn`** (closest of the 13 for tempo; no dedicated extra-turn category).
+- **Removal** adds exact **`doom-blade`** (Heartless Act–style destroy-target that lacks `spot-removal`).
+- **Recursion** expands beyond `reanimate-*` to **`regrowth-*` / `recursion-*`** prefixes plus exact `reanimate`, `regrowth`, `mass-reanimation`, `mass-regrowth`, etc.
+- **Go-wide** adds **`creates-creature-tokens`**.
+- **Oracle-text fallback** (`mtg_app/oracle_fallback.py`): when a category has **no** Tagger hits for a card, conservative oracle regexes may add synthetic `oracle:…` tags (drain damage, cost reducers, land-ramp spells, draw, extra turns, non-land tutors, counters/redirects, board protection, recursion, stax, creature tokens/anthems, silence). Never writes Mongo; only fills empty membership. Audit helper: `scripts/audit_category_assignments.py`.
 
 ### Combo weighting (inside the combo category)
 

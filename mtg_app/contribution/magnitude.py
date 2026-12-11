@@ -91,9 +91,14 @@ _RE_REANIMATE = re.compile(
     re.I,
 )
 _RE_DRAIN = re.compile(
-    r"loses? \d+ life|each opponent loses|drain|deals? \d+ damage to "
-    r"(?:each opponent|target player|each player)",
-    re.I,
+    r"loses? \d+ life|each opponent loses|drain|"
+    r"deals? \d+ damage to (?:each opponent|target player|each player|any target|"
+    r"target opponent|each creature and each (?:opponent|player)|"
+    r"target creature or player)|"
+    r"deals? damage equal to .{0,40}? to (?:any target|each opponent|target player)|"
+    r"deals? that much damage (?:plus \d+ )?to (?:each opponent|any target|target player)|"
+    r"additional \d+ damage",
+    re.I | re.DOTALL,
 )
 
 

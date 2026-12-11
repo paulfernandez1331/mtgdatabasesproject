@@ -56,4 +56,6 @@ One-off script (not imported by the app):
 - **Local rollback dump:** `data/cards_backup_20261210.jsonl`. Restore with `scripts/restore_cards_from_backup.py --yes` using `MONGODB_URI_WRITE` (upsert-only; does not delete post-backup inserts).
 - Atlas M0: no on-cluster backup copy; script refuses apply without the verified local JSONL and stays under a soft data+index ceiling.
 
+Category membership is primarily Scryfall Tagger slugs (`mtg_app/categories.py`), with a conservative oracle-text fallback (`mtg_app/oracle_fallback.py`) when a category has no tag hits for a card. Audit helper: `scripts/audit_category_assignments.py`. See `design-notes.md` for the full mapping.
+
 See `schema-summary.md` and `design-notes.md` for collection details.

@@ -24,6 +24,7 @@ from .contribution import (
     load_weights,
     score_category_rows,
 )
+from .oracle_fallback import oracle_categories_for_card
 from .db import (
     cmc_by_oracle_ids,
     find_combos_in_deck,
@@ -658,12 +659,27 @@ def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
             for oid in oids:
                 oid_cat_tags.setdefault(oid, {}).setdefault(cat, set()).add(slug)
 
+    # Oracle-text fallback: fill categories the Tagger missed (e.g. burn-any
+    # ETB damage never tagged burn-player; untagged Torbran-style amplifiers).
+    # Only fill empty category membership — do not override existing tag hits.
+    for name, doc in (resolved or {}).items():
+        oid = str(doc.get("oracle_id") or "")
+        if not oid or oid not in oid_cat_tags:
+            continue
+        for cat, synth_tags in oracle_categories_for_card(doc).items():
+            if CATEGORY_DEFS.get(cat, {}).get("computed"):
+                continue
+            have = oid_cat_tags.setdefault(oid, {}).setdefault(cat, set())
+            if not have and synth_tags:
+                have.update(synth_tags)
+
     cat_oracles: dict[str, set[str]] = {
         k: set() for k in CATEGORY_DEFS if not CATEGORY_DEFS[k].get("computed")
     }
     for oid, catmap in oid_cat_tags.items():
         for cat in catmap:
-            cat_oracles[cat].add(oid)
+            if catmap[cat]:
+                cat_oracles[cat].add(oid)
 
     raw: dict[str, float] = {}
     cat_cards: dict[str, list[str]] = {}

@@ -9,11 +9,14 @@ CATEGORY_DEFS: dict[str, dict] = {
     "removal": {
         "label": "Removal",
         "weight": 1.0,
+        # doom-blade: classic "destroy target creature" (Heartless Act, etc.)
+        # that Tagger often tags without also using spot-removal.
         "exact": {
             "spot-removal",
             "multi-removal",
             "repeatable-removal",
             "sweeper",
+            "doom-blade",
         },
         "prefixes": (
             "removal-",
@@ -39,8 +42,9 @@ CATEGORY_DEFS: dict[str, dict] = {
             "utility-mana-rock",
             "adds-multiple-mana",
             "combat-ramp",
+            "cost-reducer",
         },
-        "prefixes": ("mana-dork-", "mana-rock-", "land-ramp"),
+        "prefixes": ("mana-dork-", "mana-rock-", "land-ramp", "cost-reducer"),
     },
     "card_draw": {
         "label": "Card draw",
@@ -57,6 +61,13 @@ CATEGORY_DEFS: dict[str, dict] = {
             "repeatable-impulsive-draw",
             "long-term-impulsive-draw",
             "force-draw",
+            # Closest value category among the 13 for tempo (no dedicated slot).
+            "extra-turn",
+            # Loot/rummage engines often lack pure-draw / cantrip tags.
+            "loot",
+            "rummage",
+            "repeatable-loot",
+            "repeatable-rummage",
         },
         "prefixes": (),
     },
@@ -200,8 +211,18 @@ CATEGORY_DEFS: dict[str, dict] = {
     "recursion": {
         "label": "Recursion",
         "weight": 1.0,
-        "exact": set(),
-        "prefixes": ("reanimate-",),
+        # reanimate-* was the only prefix; Tagger also uses regrowth-* /
+        # recursion-* and bare reanimate / mass-reanimation / mass-regrowth.
+        "exact": {
+            "reanimate",
+            "regrowth",
+            "mass-reanimation",
+            "mass-regrowth",
+            "temporary-reanimation",
+            "impulsive-recursion",
+            "recursion-from-exile",
+        },
+        "prefixes": ("reanimate-", "regrowth-", "recursion-"),
     },
     "stax": {
         "label": "Stax",
@@ -246,13 +267,19 @@ CATEGORY_DEFS: dict[str, dict] = {
     "drain": {
         "label": "Non-combat damage",
         "weight": 1.0,
+        # burn-any / impact-effect: ETB / trigger burn to any target (Terror,
+        # Drakuseth, Omnath, Sarkhan's Unsealing) — Tagger often omits burn-player.
+        # damage-increaser: Torbran-style opponent damage amplifiers.
         "exact": {
             "opponent-loses-life",
             "burn-player",
             "burn-player-each",
+            "burn-any",
             "drain-life",
             "pinger",
             "blood-artist-ability",
+            "impact-effect",
+            "damage-increaser",
         },
         "prefixes": ("drain-",),
     },
@@ -267,11 +294,13 @@ CATEGORY_DEFS: dict[str, dict] = {
             "overrun",
             "repeatable-creature-tokens",
             "repeatable-token-generator",
+            "creates-creature-tokens",
             "token-doubler",
             "token-increaser",
         },
         "prefixes": (),
     },
+
     "silence_flash": {
         "label": "Silence / flash hate",
         "weight": 1.0,
