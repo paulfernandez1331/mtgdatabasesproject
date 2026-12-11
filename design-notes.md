@@ -78,8 +78,13 @@ No database writes from the app. URI from `MONGODB_URI` / Streamlit secrets only
 
 ### Normalization
 
-Per category: `score = 100 × raw / max_raw_in_pod` (leader = 100).  
-If the pod’s max raw is 0, everyone gets **0** (not 50). **No min–max.**
+Per category (GitHub-friendly math):
+
+$$
+\mathrm{score} = 100 \times \frac{\mathrm{raw}}{\max_{\mathrm{pod}}(\mathrm{raw})}
+$$
+
+(leader = 100). If the pod’s max raw is 0, everyone gets **0** (not 50). **No min–max.**
 
 ### Categories
 
@@ -92,11 +97,18 @@ Tag membership is unchanged (slug → category). The **raw signal is no longer a
 
 For each tagged card in a category:
 
-`contrib = clip( specificity(tags) × magnitude(oracle,CMC) × Tagger_weight × role × game_changer × commander , 0.15…8 )`
+$$
+\operatorname{contrib} = \operatorname{clip}(S \times M \times T \times R \times G \times C,\ 0.15,\ 8)
+$$
 
-Then:
+Then `raw(category)` sorts contributions descending. The **first 5** count at full weight; only cards past the 5th diminish:
 
-`raw(category)` sorts contributions descending. The **first 5** count at full weight; only cards past the 5th diminish: `weight_k = 1` for `k ≤ 5`, else `1 / (1 + κ·(k−5))` (`κ ≈ 0.55`, `k` 1-based).
+$$
+w_k = 1 \text{ for } k \le 5,\quad
+w_k = \frac{1}{1 + \kappa (k - 5)} \text{ otherwise,}
+\quad \kappa \approx 0.55
+\quad\text{($k$ is 1-based).}
+$$
 
 | Factor | Source | Notes |
 |--------|--------|-------|
@@ -137,13 +149,25 @@ Category mapping tweaks:
 
 For each contained Spellbook variant:
 
-`weight = (2/n_eff)^2.5 × exp(-0.22 × total_MV) × bracket × (1 + ln(1+popularity)) × tier_mult`
+$$
+w = \left(\frac{2}{n_{\mathrm{eff}}}\right)^{2.5}
+\cdot e^{-0.22 \cdot \mathrm{MV}}
+\cdot \mathrm{bracket}
+\cdot \bigl(1 + \ln(1 + \mathrm{pop})\bigr)
+\cdot \mathrm{tier}
+$$
 
-- **`n`** = non-commander pieces; **`n_eff = max(n, 2)`** (commander always-available floor).
-- **`total_MV`** = sum of `cards.cmc` for **all** pieces including the commander.
-- **`tier_mult`** = **max** over `produces` / `produces_all`: S 1.75 (win/damage/turns), A 1.35 (mana/draw/lock), B 1.0 (engines), C 0.65 (lifegain).
+- **$n$** = non-commander pieces; **$n_{\mathrm{eff}} = \max(n, 2)$** (commander always-available floor).
+- **$\mathrm{MV}$** = sum of `cards.cmc` for **all** pieces including the commander.
+- **$\mathrm{tier}$** = **max** over `produces` / `produces_all`: S 1.75 (win/damage/turns), A 1.35 (mana/draw/lock), B 1.0 (engines), C 0.65 (lifegain).
 - **Combo raw** = sum of weights (no diminishing returns).
-- **Combo category score** is **absolute**, not share-of-leader: `100 × raw / (raw + 2)` (Michaelis–Menten). Pod-independent; radar stays 0–100.
+- **Combo category score** is **absolute**, not share-of-leader:
+
+$$
+100 \cdot \frac{\mathrm{raw}}{\mathrm{raw} + 2}
+$$
+
+(Michaelis–Menten). Pod-independent; radar stays 0–100.
 - Opponent stax/interaction pressure still reads opponents’ combo scores.
 - UI lists **all** `produces` as chips (no “+N more” truncation).
 
