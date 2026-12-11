@@ -3,6 +3,7 @@
 from .formula import (
     FORMULA_VERSION,
     card_contribution,
+    diminish_factor,
     diminishing_sum,
     load_weights,
     score_category_rows,
@@ -11,6 +12,7 @@ from .formula import (
 __all__ = [
     "FORMULA_VERSION",
     "card_contribution",
+    "diminish_factor",
     "diminishing_sum",
     "load_weights",
     "score_category_rows",

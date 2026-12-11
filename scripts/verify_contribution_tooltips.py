@@ -1,7 +1,7 @@
-"""Headless UI check: contributor tooltips show fractional contrib + factors.
+"""Headless UI check: contributor tooltips show labeled factor breakdown.
 
 Starts Streamlit if needed (BASE env or http://127.0.0.1:8515), rates the
-default pod, opens Deck detail, and asserts tip-contrib text is not all +1.0.
+default pod, opens Deck detail / Ramp, hovers a tile, and asserts tip text.
 
   PYTHONPATH=. python scripts/verify_contribution_tooltips.py
 """
@@ -21,6 +21,13 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 BASE = os.environ.get("CONTRIB_VERIFY_BASE", "http://127.0.0.1:8515")
 PORT = int(BASE.rsplit(":", 1)[-1])
+OUT = ROOT / "media_banners" / "contrib_tips"
+STORE = Path(
+    r"C:\Users\paulf\AppData\Local\Cursor\AgentStores\cursor_agent_stores"
+    r"\bc-6ea867b7-424f-4370-a2f8-8ba2cb3cf008\files\media\contrib_tips"
+)
+OUT.mkdir(parents=True, exist_ok=True)
+STORE.mkdir(parents=True, exist_ok=True)
 
 
 def wait_health(timeout: float = 120) -> None:
@@ -35,6 +42,14 @@ def wait_health(timeout: float = 120) -> None:
         except Exception:
             time.sleep(0.4)
     raise RuntimeError(f"health failed for {BASE}")
+
+
+def save(page, name: str) -> None:
+    local = OUT / name
+    page.screenshot(path=str(local), full_page=False)
+    store = STORE / name
+    store.write_bytes(local.read_bytes())
+    print("shot", name, local.stat().st_size)
 
 
 def rate_pod(page) -> None:
@@ -58,6 +73,13 @@ def open_detail(page) -> None:
         page.locator(".deck-banner.clickable").first.click(force=True)
         page.wait_for_timeout(1200)
     page.wait_for_selector("text=Category contributors", timeout=60000)
+
+
+def pick_ramp(page) -> None:
+    ramp = page.get_by_role("radio", name=re.compile(r"Ramp", re.I))
+    if ramp.count():
+        ramp.first.click()
+        page.wait_for_timeout(700)
 
 
 def collect_tips(page) -> list[str]:
@@ -101,35 +123,59 @@ def main() -> int:
 
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
-            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            for width in (1366, 1920, 2560):
+                page = browser.new_page(viewport={"width": width, "height": 900})
+                page.goto(BASE, wait_until="domcontentloaded", timeout=120000)
+                page.wait_for_selector("text=Pod Rater", timeout=120000)
+                rate_pod(page)
+                open_detail(page)
+                pick_ramp(page)
+                page.wait_for_selector(".contrib-card", timeout=60000)
+                tips = collect_tips(page)
+                card = page.locator(".contrib-card").first
+                card.hover()
+                page.wait_for_timeout(500)
+                save(page, f"tip_hover_{width}.png")
+                # Open Scoring dialog once at 1920
+                if width == 1920:
+                    scoring = page.get_by_role("button", name=re.compile(r"^Scoring$"))
+                    if scoring.count():
+                        scoring.first.click()
+                        page.wait_for_timeout(800)
+                        save(page, "scoring_dialog_1920.png")
+                        page.keyboard.press("Escape")
+                        page.wait_for_timeout(400)
+                page.close()
+
+            # Final assertions from last tips collection
+            browser2 = p.chromium.launch(headless=True)
+            page = browser2.new_page(viewport={"width": 1440, "height": 900})
             page.goto(BASE, wait_until="domcontentloaded", timeout=120000)
             page.wait_for_selector("text=Pod Rater", timeout=120000)
             rate_pod(page)
             open_detail(page)
-            page.wait_for_selector(".contrib-card", timeout=60000)
+            pick_ramp(page)
             tips = collect_tips(page)
-            browser.close()
+            browser2.close()
 
         if not tips:
             print("FAIL: no .tip-contrib nodes found")
             return 1
-        ones = [t for t in tips if re.search(r"\+1\.0\b", t) and "S " not in t]
-        fractional = [
+        labeled = [
             t
             for t in tips
-            if re.search(r"\+[2-9]\.|[1-9]\.[1-9]", t) or ("S " in t and "M " in t)
+            if "Tag weight" in t and "Magnitude" in t and "Product" in t
         ]
-        print(f"tips={len(tips)} fractionalish={len(fractional)}")
-        for t in tips[:8]:
-            print(" tip:", t[:160])
-        if len(fractional) < max(1, len(tips) // 4):
-            print("FAIL: tip texts look stuck at flat +1.0")
+        print(f"tips={len(tips)} labeled={len(labeled)}")
+        for t in tips[:5]:
+            print(" tip:", t[:220].replace("\n", " | "))
+        if len(labeled) < max(1, len(tips) // 2):
+            print("FAIL: tip texts missing labeled factor table")
             return 1
-        # At least one tip must not be exactly the old flat phrase.
-        if all(t.startswith("+1.0") and "S " not in t for t in tips):
+        if all(t.startswith("+1.0") for t in tips):
             print("FAIL: every tip is bare +1.0")
             return 1
-        print("OK contribution tooltips show fractional values + factor breakdown")
+        print("OK contribution tooltips show labeled factors + product")
         return 0
     finally:
         if owned and proc is not None:

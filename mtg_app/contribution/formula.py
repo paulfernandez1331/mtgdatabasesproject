@@ -8,11 +8,11 @@ from typing import Any
 
 import yaml
 
-from .magnitude import magnitude_for_category
+from .magnitude import magnitude_detail_for_category
 
 # Bump when weights.yaml / magnitude / clip / kappa change so Streamlit
 # session_state analyses (and any future cache_data keys) are invalidated.
-FORMULA_VERSION = "contrib-v1-2026-12-10"
+FORMULA_VERSION = "contrib-v2-2026-12-10-ramp-cmc"
 
 _WEIGHTS_PATH = Path(__file__).with_name("weights.yaml")
 
@@ -26,17 +26,28 @@ def load_weights() -> dict[str, Any]:
     return data
 
 
-def _tag_specificity(tags: list[str], weights: dict[str, Any]) -> float:
+def _tag_specificity(
+    tags: list[str], weights: dict[str, Any]
+) -> tuple[float, str | None]:
     exact = weights.get("tag_specificity") or {}
     prefixes = weights.get("tag_specificity_prefixes") or {}
     best = 1.0
+    best_tag: str | None = None
     for t in tags or []:
+        val = None
         if t in exact:
-            best = max(best, float(exact[t]))
-        for pref, val in prefixes.items():
-            if str(t).startswith(str(pref)):
-                best = max(best, float(val))
-    return float(best)
+            val = float(exact[t])
+        else:
+            for pref, pval in prefixes.items():
+                if str(t).startswith(str(pref)):
+                    val = float(pval)
+                    break
+        if val is not None and val >= best:
+            best = float(val)
+            best_tag = str(t)
+    if best_tag is None and tags:
+        best_tag = str(tags[0])
+    return float(best), best_tag
 
 
 def _tagger_mult(tag_weights: list[str] | None, weights: dict[str, Any]) -> tuple[float, str]:
@@ -53,13 +64,13 @@ def _tagger_mult(tag_weights: list[str] | None, weights: dict[str, Any]) -> tupl
     return float(table.get(best_key, 1.0)), best_key
 
 
-def _role_mult(cat: str, type_line: str) -> float:
+def _role_mult(cat: str, type_line: str) -> tuple[float, str]:
     tl = (type_line or "").lower()
     if cat in ("removal", "interaction", "protection") and "instant" in tl:
-        return 1.2
+        return 1.2, "instant speed"
     if cat == "board_wipes" and "instant" in tl:
-        return 1.15
-    return 1.0
+        return 1.15, "instant wipe"
+    return 1.0, "—"
 
 
 def _commander_mult(cat: str, is_commander: bool, weights: dict[str, Any]) -> float:
@@ -89,30 +100,48 @@ def card_contribution(
     """
     w = weights if weights is not None else load_weights()
     tags = list(tags or [])
-    s = _tag_specificity(tags, w)
-    m = magnitude_for_category(
+    s, s_tag = _tag_specificity(tags, w)
+    mag_detail = magnitude_detail_for_category(
         category, oracle_text=oracle_text or "", cmc=cmc, type_line=type_line or ""
     )
+    m = float(mag_detail["magnitude"])
     t_mult, t_key = _tagger_mult(tag_weights, w)
-    r = _role_mult(category, type_line or "")
+    r, r_reason = _role_mult(category, type_line or "")
     gc = float(w.get("game_changer_mult") or 1.25) if game_changer else 1.0
     c = _commander_mult(category, is_commander, w)
     raw = s * m * t_mult * r * gc * c
     lo = float((w.get("clip") or {}).get("lo") or 0.15)
     hi = float((w.get("clip") or {}).get("hi") or 8.0)
     contrib = max(lo, min(hi, float(raw)))
+    mag_reasons = list(mag_detail.get("reasons") or [])
     return {
         "contribution": contrib,
         "factors": {
             "specificity": round(s, 3),
+            "specificity_tag": s_tag,
+            "specificity_reason": (
+                f"best tag {s_tag}" if s_tag else "default tag weight"
+            ),
             "magnitude": round(m, 3),
+            "magnitude_reasons": mag_reasons,
+            "magnitude_reason": ", ".join(mag_reasons) if mag_reasons else "baseline",
             "tagger": round(t_mult, 3),
             "tagger_key": t_key,
+            "tagger_reason": f"Tagger weight {t_key}",
             "role": round(r, 3),
+            "role_reason": r_reason,
             "game_changer": round(gc, 3),
+            "game_changer_reason": (
+                "Mongo game_changer flag" if game_changer else "not a game changer"
+            ),
             "commander": round(c, 3),
+            "commander_reason": (
+                f"commander ×{c:g} in {category}" if is_commander else "99-card"
+            ),
             "raw_uncapped": round(raw, 3),
             "clipped": abs(contrib - raw) > 1e-9,
+            "clip_hi": hi,
+            "product": round(raw, 3),
         },
     }
 
@@ -128,6 +157,13 @@ def diminishing_sum(
     for i, val in enumerate(ordered):
         total += val / (1.0 + k * i)
     return float(total)
+
+
+def diminish_factor(index: int, *, kappa: float | None = None, weights: dict[str, Any] | None = None) -> float:
+    """Weight applied to the index-th contribution after sorting desc (0 = full)."""
+    w = weights if weights is not None else load_weights()
+    k = float(w.get("diminish_kappa") if kappa is None else kappa)
+    return 1.0 / (1.0 + k * max(int(index), 0))
 
 
 def score_category_rows(

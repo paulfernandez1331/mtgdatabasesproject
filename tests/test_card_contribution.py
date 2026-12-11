@@ -67,6 +67,84 @@ def test_sol_ring_beats_arcane_signet_ramp():
     assert sol["contribution"] > signet["contribution"] * 2
 
 
+VAULT_ORACLE = (
+    "This artifact doesn't untap during your untap step.\n"
+    "{T}: Add {C}{C}{C}."
+)
+WORKSHOP_ORACLE = (
+    "{T}: Add {C}{C}{C}. Spend this mana only to cast artifact spells."
+)
+CRYPT_ORACLE = (
+    "At the beginning of your upkeep, flip a coin. If you lose the flip, "
+    "this artifact deals 3 damage to you.\n{T}: Add {C}{C}."
+)
+CITY_ORACLE = (
+    "When you play another land, sacrifice this land.\n{T}: Add {C}{C}."
+)
+PLAINS_ORACLE = "{T}: Add {W}."
+
+
+def test_zero_cmc_ramp_outscores_one_cmc():
+    workshop = card_contribution(
+        category="ramp",
+        tags=["adds-multiple-mana", "ramp"],
+        oracle_text=WORKSHOP_ORACLE,
+        cmc=0,
+        type_line="Land",
+        game_changer=True,
+    )
+    vault = card_contribution(
+        category="ramp",
+        tags=["adds-multiple-mana", "mana-rock"],
+        oracle_text=VAULT_ORACLE,
+        cmc=1,
+        type_line="Artifact",
+        game_changer=True,
+    )
+    crypt = card_contribution(
+        category="ramp",
+        tags=["adds-multiple-mana", "mana-rock"],
+        oracle_text=CRYPT_ORACLE,
+        cmc=0,
+        type_line="Artifact",
+        game_changer=False,
+    )
+    sol = card_contribution(
+        category="ramp",
+        tags=["mana-rock", "adds-multiple-mana"],
+        tag_weights=["very_strong"],
+        oracle_text=SOL_ORACLE,
+        cmc=1,
+        type_line="Artifact",
+    )
+    assert workshop["contribution"] > vault["contribution"]
+    assert abs(workshop["contribution"] - vault["contribution"]) > 0.05
+    assert crypt["contribution"] > sol["contribution"]
+    assert "CMC 0 premium" in (workshop["factors"].get("magnitude_reason") or "")
+    assert "CMC 1" in (vault["factors"].get("magnitude_reason") or "")
+
+
+def test_tap_for_one_land_skips_cmc0_premium():
+    plains = card_contribution(
+        category="ramp",
+        tags=["ramp"],
+        oracle_text=PLAINS_ORACLE,
+        cmc=0,
+        type_line="Basic Land — Plains",
+    )
+    city = card_contribution(
+        category="ramp",
+        tags=["adds-multiple-mana"],
+        oracle_text=CITY_ORACLE,
+        cmc=0,
+        type_line="Land",
+    )
+    assert plains["factors"]["magnitude"] < city["factors"]["magnitude"]
+    assert "no CMC-0 boost" in (plains["factors"].get("magnitude_reason") or "")
+    assert city["contribution"] >= 4.0  # still a meaningful ramp signal
+    assert city["contribution"] <= 8.0
+
+
 def test_commander_multiplier_above_99():
     as_99 = card_contribution(
         category="card_draw",

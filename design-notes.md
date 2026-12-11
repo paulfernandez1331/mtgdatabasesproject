@@ -101,14 +101,14 @@ Then:
 | Factor | Source | Notes |
 |--------|--------|-------|
 | Specificity | `mtg_app/contribution/weights.yaml` | Tag slug / prefix table (`overrun` > `anthem`, `tutor-card` > `tutor-creature`, …) |
-| Magnitude | `contribution/magnitude.py` | Small regex + CMC heuristics (go-wide, ramp, tutors, interaction, removal/wipes, draw, stax, …) |
+| Magnitude | `contribution/magnitude.py` | Small regex + CMC heuristics (go-wide, ramp, tutors, interaction, removal/wipes, draw, stax, …). **Ramp CMC bands are split:** CMC 0 premium (**×2.2**) &gt; CMC 1 (**×1.55**) &gt; CMC 2 (**×1.2**) &gt; CMC 4+ (**×0.85**). The CMC 0 premium applies only to **net-positive** ramp (adds 2+ mana) or **nonland** 0-cost sources (Mox/Crypt/Petal); lands that merely tap for one mana are not inflated just for being CMC 0. Other categories keep their existing CMC bands unchanged. |
 | Tagger weight | Mongo `taggings.weight` | `very_strong` 1.35 … `weak` 0.75 (data-derived; most rows are `median`) |
 | Role | `type_line` | e.g. instant removal/interaction ×1.2 |
 | Game changer | Mongo `cards.game_changer` | ×1.25 when truthy (no curated name list) |
 | Commander | command-zone oracle ids | Default ×2.0; draw 2.3, ramp 2.2, stax 2.1, … (1.5–2.3 band) |
 
 **No hand-curated staples YAML** — magnitudes come from tags, oracle text, CMC, and Mongo flags only.  
-Contributor tiles show `+3.2`-style values; hover tips list the factor breakdown + a **Commander** badge when applicable.  
+Contributor tiles show `+3.2`-style values. Hover tips open a labeled factor table (tag weight / magnitude with the rule that fired / Tagger / role / Game Changer / Commander → product), soft-cap and diminishing-returns notes when applicable, plus a **Commander** badge on the tile. The Scoring dialog leads with the full pipeline formula, legend, and a live worked example.  
 Exclusions / manual inclusions still reshape raw (active contributions re-summed with diminishing returns). Combo math is **unchanged**.
 
 Rationale / prior art: Wizards Game Changers + Brackets, Spellbook bracket tags, Scryfall Tagger weights, Canadian Highlander–style transparent tables, ScrollVault multi-signal brackets — see `docs/card-contribution-reform-proposal.md` in the project store.

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from mtg_app.contribution import FORMULA_VERSION
+from mtg_app.contribution.formula import card_contribution
 from mtg_app.deck_parse import parse_decklist
 from mtg_app.samples import sample_text
 from mtg_app.scoring import DeckAnalysis, analyze_deck, relative_pod_scores
@@ -43,25 +44,76 @@ def test_ui_facing_contribs_not_all_one():
     assert hoof.get("contribution_factors")
 
 
-def test_tile_tooltip_shows_fractional_and_factor_breakdown():
+def test_tile_tooltip_lists_factors_and_product_matches():
     a = _rhys_analysis()
     hoof = next(
         r
         for r in (a.category_contributions.get("go_wide") or [])
         if "Craterhoof" in (r.get("name") or "")
     )
-    tip = _contrib_factor_tip_html(hoof, category="go_wide")
-    html = _contrib_card_html(hoof, category="go_wide")
-    assert 'class="tip-contrib"' in tip
+    tip = _contrib_factor_tip_html(hoof, category="go_wide", diminish_index=0)
+    html = _contrib_card_html(hoof, category="go_wide", diminish_index=0)
+    factors = hoof["contribution_factors"]
     contrib = float(hoof["contribution"])
-    assert contrib != pytest.approx(1.0)
+    product = (
+        float(factors["specificity"])
+        * float(factors["magnitude"])
+        * float(factors["tagger"])
+        * float(factors["role"])
+        * float(factors["game_changer"])
+        * float(factors["commander"])
+    )
+    assert abs(product - float(factors["raw_uncapped"])) < 1e-6
+    assert 'class="tip-contrib"' in tip
+    assert "contribution" in tip
     assert f"+{contrib:.1f}" in tip
-    assert "+1.0" not in tip[:12]
-    assert "S " in tip and "M " in tip and "T " in tip
-    assert "Go-wide" in tip
+    assert "Tag weight" in tip
+    assert "Magnitude" in tip
+    assert "Tagger weight" in tip
+    assert "Game Changer" in tip
+    assert "Commander" in tip
+    assert "Product" in tip
+    # Product cell shows the uncapped product (may differ from headline if clipped).
+    assert f"{float(factors['product']):.3g}" in tip.replace(" ", "") or (
+        f"{float(factors['product']):.3g}" in tip
+    )
+    assert "1st" in tip and "counts at" in tip
     assert f"+{contrib:.1f}" in html
-    assert "tip-contrib" in html
-    assert "Commander" not in tip  # Hoof is a 99 card
+    assert "tip-factor-table" in html
+
+
+def test_workshop_tip_product_equals_formula():
+    scored = card_contribution(
+        category="ramp",
+        tags=["adds-multiple-mana", "ramp"],
+        tag_weights=["median"],
+        oracle_text="{T}: Add {C}{C}{C}. Spend this mana only to cast artifact spells.",
+        cmc=0,
+        type_line="Land",
+        game_changer=True,
+    )
+    row = {
+        "name": "Mishra's Workshop",
+        "contribution": scored["contribution"],
+        "contribution_factors": scored["factors"],
+        "tags": ["adds-multiple-mana", "ramp"],
+        "is_commander": False,
+    }
+    tip = _contrib_factor_tip_html(row, category="ramp")
+    f = scored["factors"]
+    expected = (
+        float(f["specificity"])
+        * float(f["magnitude"])
+        * float(f["tagger"])
+        * float(f["role"])
+        * float(f["game_changer"])
+        * float(f["commander"])
+    )
+    assert abs(expected - float(f["product"])) < 1e-6
+    assert "Tag weight" in tip and "Magnitude" in tip and "Product" in tip
+    assert f"+{float(scored['contribution']):.1f}" in tip
+    if f.get("clipped"):
+        assert "Soft-capped" in tip
 
 
 def test_pod_result_rows_keep_fractional_contribs():
@@ -78,7 +130,6 @@ def test_pod_result_rows_keep_fractional_contribs():
 def test_stale_session_analyses_detected_and_refreshed():
     fresh = _rhys_analysis()
     stale = DeckAnalysis(deck=fresh.deck, formula_version="")
-    # Mimic pre-reform flat 1.0 rows still hanging in session_state.
     stale.category_contributions = {
         "go_wide": [
             {
@@ -99,12 +150,14 @@ def test_stale_session_analyses_detected_and_refreshed():
     hoof = next(r for r in go_wide if "Craterhoof" in (r.get("name") or ""))
     assert float(hoof["contribution"]) > 3.0
     tip = _contrib_factor_tip_html(hoof, category="go_wide")
-    assert float(hoof["contribution"]) != pytest.approx(1.0)
+    assert "Tag weight" in tip
     assert f'+{float(hoof["contribution"]):.1f}' in tip
-    assert "S " in tip
 
 
 def test_missing_formula_version_attr_treated_as_stale():
-    # Objects pickled / constructed before the field existed.
     bare = SimpleNamespace(deck=None, formula_version=None)
     assert analyses_need_formula_refresh([bare]) is True
+
+
+def test_formula_version_bumped_for_ramp_cmc_split():
+    assert "ramp-cmc" in FORMULA_VERSION or FORMULA_VERSION.startswith("contrib-v2")

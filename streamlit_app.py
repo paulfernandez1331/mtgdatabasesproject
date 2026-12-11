@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from mtg_app.categories import CATEGORY_LABELS, CATEGORY_ORDER, CATEGORY_WEIGHTS
-from mtg_app.contribution import FORMULA_VERSION
+from mtg_app.contribution import FORMULA_VERSION, diminish_factor
 from mtg_app.db import ConfigError, get_db
 from mtg_app.deck_import import ImportError_, deck_from_input
 from mtg_app.samples import sample_meta, sample_names, sample_text
@@ -724,8 +724,112 @@ div[class*="st-key-detail_bars_"] [data-testid="stEChartsChart"] > div {
   font-size: 0.78rem;
   line-height: 1.35;
   color: #5EEAD4;
-  margin: 0.25rem 0 0.45rem;
+  margin: 0.25rem 0 0.55rem;
 }
+.card-tip .tip-contrib-head {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #5EEAD4;
+  margin: 0 0 0.35rem;
+}
+.card-tip .tip-factor-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  margin: 0 0 0.3rem;
+}
+.card-tip .tip-factor-table th {
+  text-align: left;
+  font-weight: 600;
+  color: #94A3B8;
+  padding: 0.12rem 0.35rem 0.12rem 0;
+  vertical-align: top;
+  white-space: nowrap;
+}
+.card-tip .tip-factor-table td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #E2E8F0;
+  padding: 0.12rem 0;
+  vertical-align: top;
+}
+.card-tip .tip-factor-table td.reason {
+  text-align: left;
+  font-family: inherit;
+  color: #94A3B8;
+  padding-left: 0.45rem;
+  font-size: 0.68rem;
+}
+.card-tip .tip-factor-table tr.subtotal th,
+.card-tip .tip-factor-table tr.subtotal td {
+  border-top: 1px solid #334155;
+  padding-top: 0.28rem;
+  color: #F8FAFC;
+  font-weight: 700;
+}
+.card-tip .tip-contrib-note {
+  font-size: 0.68rem;
+  color: #94A3B8;
+  margin: 0.15rem 0 0;
+}
+.scoring-sheet {
+  background: linear-gradient(160deg, #1A222E 0%, #0F141C 100%);
+  border: 1px solid #334155;
+  border-radius: 14px;
+  padding: 1rem 1.1rem 1.15rem;
+  margin: 0 0 0.85rem;
+  color: #E2E8F0;
+}
+.scoring-sheet h3 {
+  margin: 0 0 0.45rem;
+  font-family: Fraunces, serif;
+  font-size: 1.15rem;
+  color: #F8FAFC;
+}
+.scoring-sheet p { margin: 0 0 0.55rem; color: #CBD5E1; font-size: 0.92rem; line-height: 1.4; }
+.scoring-sheet .formula-block {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  background: #0B0F14;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  padding: 0.7rem 0.85rem;
+  color: #5EEAD4;
+  white-space: pre-wrap;
+  margin: 0.35rem 0 0.75rem;
+}
+.scoring-sheet table.legend {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  margin: 0.2rem 0 0.7rem;
+}
+.scoring-sheet table.legend th,
+.scoring-sheet table.legend td {
+  text-align: left;
+  padding: 0.28rem 0.4rem;
+  border-bottom: 1px solid #1F2937;
+  vertical-align: top;
+}
+.scoring-sheet table.legend th { color: #94A3B8; font-weight: 600; }
+.scoring-sheet table.legend td.sym {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #2DD4BF;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.scoring-sheet .worked {
+  background: rgba(45, 212, 191, 0.06);
+  border: 1px solid rgba(45, 212, 191, 0.25);
+  border-radius: 10px;
+  padding: 0.65rem 0.8rem;
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+.scoring-sheet .worked strong { color: #F8FAFC; }
 /* Add-cards dialog: fixed-aspect cells; hit target == art box (no cross-row overlays). */
 .add-tile {
   position: absolute;
@@ -1281,51 +1385,100 @@ def _scryfall_img_tag(
     )
 
 
-def _contrib_factor_tip_html(card: dict, *, category: str | None = None) -> str:
-    """Compact factor breakdown for contributor hover tips."""
+def _ordinal(n: int) -> str:
+    n = int(n)
+    if 10 <= (n % 100) <= 20:
+        suf = "th"
+    else:
+        suf = {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suf}"
+
+
+def _contrib_factor_tip_html(
+    card: dict,
+    *,
+    category: str | None = None,
+    diminish_index: int | None = None,
+) -> str:
+    """Clear labeled factor breakdown for contributor hover tips."""
     factors = card.get("contribution_factors") or {}
     if not factors and card.get("contribution") is None:
         return ""
-    bits: list[str] = []
     try:
         contrib = float(card.get("contribution") or 0.0)
     except (TypeError, ValueError):
         contrib = 0.0
-    cat_label = ""
-    if category:
-        cat_label = f" {_esc(CATEGORY_LABELS.get(category, category))}"
-    elif card.get("category"):
-        ckey = str(card.get("category"))
-        cat_label = f" {_esc(CATEGORY_LABELS.get(ckey, ckey))}"
-    bits.append(f"<strong>+{contrib:.1f}</strong>{cat_label}".rstrip())
-    if card.get("is_commander"):
-        bits.append(
-            "Commander ×" + _esc(str(factors.get("commander") or "—"))
+    cat_key = category or (str(card.get("category")) if card.get("category") else "")
+    cat_label = CATEGORY_LABELS.get(cat_key, cat_key or "category")
+    s = float(factors.get("specificity") or 1.0)
+    m = float(factors.get("magnitude") or 1.0)
+    t = float(factors.get("tagger") or 1.0)
+    role = float(factors.get("role") or 1.0)
+    gc = float(factors.get("game_changer") or 1.0)
+    cmd = float(factors.get("commander") or 1.0)
+    product = s * m * t * role * gc * cmd
+    # Prefer stored product when present (matches formula rounding).
+    if factors.get("product") is not None:
+        try:
+            product = float(factors.get("product"))
+        except (TypeError, ValueError):
+            pass
+    s_tag = factors.get("specificity_tag") or "tag"
+    s_reason = factors.get("specificity_reason") or f"best tag {s_tag}"
+    m_reason = factors.get("magnitude_reason") or "oracle / CMC rules"
+    t_reason = factors.get("tagger_reason") or f"Tagger {factors.get('tagger_key') or 'median'}"
+    role_reason = factors.get("role_reason") or "—"
+    gc_reason = factors.get("game_changer_reason") or "—"
+    cmd_reason = factors.get("commander_reason") or "—"
+
+    rows = [
+        ("Tag weight", f"{s:.3g}", f"({_esc(str(s_tag))}) {_esc(str(s_reason))}"),
+        ("Magnitude", f"{m:.3g}", _esc(str(m_reason))),
+        ("Tagger weight", f"{t:.3g}", _esc(str(t_reason))),
+        ("Role", f"{role:.3g}", _esc(str(role_reason))),
+        ("Game Changer", f"×{gc:.3g}", _esc(str(gc_reason))),
+        ("Commander", f"×{cmd:.3g}", _esc(str(cmd_reason))),
+    ]
+    body = "".join(
+        f"<tr><th>{lab}</th><td>{val}</td><td class='reason'>{reason}</td></tr>"
+        for lab, val, reason in rows
+    )
+    body += (
+        f"<tr class='subtotal'><th>Product</th>"
+        f"<td>{product:.3g}</td>"
+        f"<td class='reason'>S×M×T×role×GC×cmd</td></tr>"
+    )
+    notes: list[str] = []
+    if factors.get("clipped"):
+        hi = factors.get("clip_hi") or 8
+        notes.append(
+            f"Soft-capped to {float(contrib):.1f} (raw {float(factors.get('raw_uncapped') or product):.3g}, hi {hi})."
         )
-    if factors:
-        mag = factors.get("magnitude")
-        if mag is not None and abs(float(mag) - 1.0) >= 0.05:
-            bits.append(f"+{float(mag):.2f} magnitude")
-        bits.append(
-            "S "
-            + _esc(str(factors.get("specificity", "—")))
-            + " · M "
-            + _esc(str(factors.get("magnitude", "—")))
-            + " · T "
-            + _esc(str(factors.get("tagger", "—")))
+    if diminish_index is not None and diminish_index >= 0:
+        w = diminish_factor(int(diminish_index))
+        pct = int(round(w * 100))
+        notes.append(
+            f"{_ordinal(int(diminish_index) + 1)} {cat_label} card: counts at {pct}% "
+            f"after diminishing returns (κ)."
         )
-        if float(factors.get("game_changer") or 1.0) > 1.0:
-            bits.append("game changer")
-        if factors.get("clipped"):
-            bits.append("soft-capped")
+    note_html = "".join(
+        f'<p class="tip-contrib-note">{_esc(n)}</p>' for n in notes
+    )
     return (
         '<div class="tip-contrib">'
-        + " · ".join(bits)
-        + "</div>"
+        f'<div class="tip-contrib-head">+{contrib:.1f} {_esc(cat_label)} contribution</div>'
+        f'<table class="tip-factor-table">{body}</table>'
+        f"{note_html}"
+        "</div>"
     )
 
 
-def _card_tip_markup(card: dict, *, category: str | None = None) -> str:
+def _card_tip_markup(
+    card: dict,
+    *,
+    category: str | None = None,
+    diminish_index: int | None = None,
+) -> str:
     name = _esc(card.get("name") or "Unknown")
     cost = _esc(card.get("mana_cost") or "—")
     type_line = _esc(card.get("type_line") or "—")
@@ -1346,7 +1499,9 @@ def _card_tip_markup(card: dict, *, category: str | None = None) -> str:
         width=168,
         height=234,
     )
-    contrib_tip = _contrib_factor_tip_html(card, category=category)
+    contrib_tip = _contrib_factor_tip_html(
+        card, category=category, diminish_index=diminish_index
+    )
     return (
         f'<div class="card-tip" role="tooltip">'
         f"{img_tag}"
@@ -1393,7 +1548,7 @@ def _render_card_exclusions(
             with st.container(width=_CONTRIB_TILE_WIDTH_PX, gap="small"):
                 st.html(
                     f'<div class="contrib-tile">'
-                    f"{_contrib_card_html(row, category=category)}"
+                    f"{_contrib_card_html(row, category=category, diminish_index=_active_diminish_index(rows, row))}"
                     f"</div>"
                 )
                 if not oid:
@@ -1464,7 +1619,12 @@ def _render_combo_exclusions(combos: list[dict], *, deck_key: str) -> None:
         )
 
 
-def _contrib_card_html(row: dict, *, category: str | None = None) -> str:
+def _contrib_card_html(
+    row: dict,
+    *,
+    category: str | None = None,
+    diminish_index: int | None = None,
+) -> str:
     tags = ", ".join(row.get("tags") or []) or "—"
     qty = row.get("qty") or 1
     qty_bit = f" ×{qty}" if qty > 1 else ""
@@ -1520,16 +1680,40 @@ def _contrib_card_html(row: dict, *, category: str | None = None) -> str:
         f"{img_block}"
         f'<div class="meta"><strong>{name}{qty_bit}</strong>'
         f'<div class="tags">{_esc(tags)} · {contrib_bit}</div></div>'
-        f"{_card_tip_markup(row, category=category)}"
+        f"{_card_tip_markup(row, category=category, diminish_index=diminish_index)}"
         f"</div>"
     )
+
+
+def _active_diminish_index(rows: list[dict], row: dict) -> int | None:
+    """0-based rank among non-excluded rows sorted by contribution desc."""
+    if row.get("excluded"):
+        return None
+    active = [r for r in rows if not r.get("excluded")]
+    active_sorted = sorted(
+        active,
+        key=lambda r: (
+            -float(r.get("contribution") or 0.0),
+            -int(r.get("qty") or 1),
+            str(r.get("name") or "").lower(),
+        ),
+    )
+    oid = str(row.get("oracle_id") or "")
+    for i, r in enumerate(active_sorted):
+        if oid and str(r.get("oracle_id") or "") == oid:
+            return i
+        if r is row or (r.get("name") == row.get("name") and r.get("contribution") == row.get("contribution")):
+            return i
+    return None
 
 
 def _contrib_rows_html(rows: list[dict], *, category: str | None = None) -> str:
     bits = ['<div class="contrib-strip-shell"><div class="contrib-strip-track">']
     for row in rows:
         bits.append(
-            f'<div class="contrib-tile">{_contrib_card_html(row, category=category)}</div>'
+            f'<div class="contrib-tile">'
+            f"{_contrib_card_html(row, category=category, diminish_index=_active_diminish_index(rows, row))}"
+            f"</div>"
         )
     bits.append("</div></div>")
     return "".join(bits)
@@ -2927,34 +3111,85 @@ def _add_cards_dialog(deck_key: str, category: str, analysis) -> None:
                 st.rerun()
 
 
+def _scoring_worked_example_html() -> str:
+    """Live Workshop ramp example so the dialog matches current formula numbers."""
+    from mtg_app.contribution.formula import card_contribution
+
+    workshop = card_contribution(
+        category="ramp",
+        tags=["adds-multiple-mana", "ramp"],
+        tag_weights=["median", "median"],
+        oracle_text="{T}: Add {C}{C}{C}. Spend this mana only to cast artifact spells.",
+        cmc=0,
+        type_line="Land",
+        is_commander=False,
+        game_changer=True,
+    )
+    vault = card_contribution(
+        category="ramp",
+        tags=["adds-multiple-mana", "mana-rock"],
+        tag_weights=["median", "median"],
+        oracle_text=(
+            "This artifact doesn't untap during your untap step.\n"
+            "{T}: Add {C}{C}{C}."
+        ),
+        cmc=1,
+        type_line="Artifact",
+        is_commander=False,
+        game_changer=True,
+    )
+    wf = workshop["factors"]
+    vf = vault["factors"]
+    return f"""
+<div class="worked">
+  <strong>Worked example — Mishra's Workshop (ramp)</strong><br/>
+  S {wf['specificity']} (tag <code>adds-multiple-mana</code>)
+  × M {wf['magnitude']} ({_esc(str(wf.get('magnitude_reason') or ''))})
+  × T {wf['tagger']} (median)
+  × role {wf['role']}
+  × GC {wf['game_changer']}
+  × Commander {wf['commander']}
+  = raw {wf['raw_uncapped']}
+  → contribution <strong>+{float(workshop['contribution']):.1f}</strong>
+  {"(soft-capped)" if wf.get("clipped") else ""}.
+  <br/><br/>
+  Same path for <strong>Mana Vault</strong> (CMC 1 rock): raw {vf['raw_uncapped']}
+  → <strong>+{float(vault['contribution']):.1f}</strong>
+  — Workshop outscores Vault because CMC&nbsp;0 premium &gt; CMC&nbsp;1 band.
+</div>
+"""
+
+
 @st.dialog("How scoring works", width="large")
 def _how_scoring_dialog() -> None:
-    st.markdown(
-        """
-Scores are **relative to this pod**, not absolute EDH power ranks.
-
-1. Each tagged card gets a **weighted contribution** in its categories  
-   (`specificity × magnitude × Tagger weight × role × game-changer × commander`),  
-   soft-capped (~8), then summed with **diminishing returns** so a long tail of
-   weak cards does not beat a few premium ones. Combos still use the Spellbook
-   compactness / MV / bracket formula (unchanged).
-2. Category score = **share of the pod leader** (`100 × raw / leader`).  
-   So **100 means “best in this pod at that category,”** not a fixed external scale.  
-   If nobody has any signal, everyone gets **0**.
-3. Opponent pressure then multiplies some categories by **0.75–1.25** based on what others bring
-   (wipes vs go-wide; interaction / silence / protection / **stax vs combo**;
-   recursion vs wipes/removal). After that step a category can sit a bit **above 100**.
-4. **Overall** (the leaderboard number next to rank) = weighted average of those
-   adjusted category scores (Weights drawer; default weight **1.0** each).  
-   Rank = highest overall first. **80 vs 60** ≈ that deck is stronger vs this pod’s
-   mix of categories, not “80/100 on a global EDH ladder.”
-
-**Commanders** use a higher multiplier (about **1.5–2.3×**, higher for draw / ramp / stax)
-because they are always available. Hover a contributor tile for the factor breakdown
-(e.g. `+3.2` with specificity / magnitude / Tagger bits).
-
-Database access is **read-only**. Weights live in `mtg_app/contribution/weights.yaml`.
-        """
+    st.html(
+        f"""
+<div class="scoring-sheet">
+  <h3>Pipeline</h3>
+  <p>Scores are <strong>relative to this pod</strong>, not a global EDH ladder.
+  Tag membership is unchanged; each card’s category signal is a weighted contribution.</p>
+  <div class="formula-block">contrib = clip( S × M × T × role × GC × Commander , 0.15 … 8 )
+raw(category) = Σ contrib_k / (1 + κ·(k−1))   // κ ≈ 0.55, sorted desc
+score_cat = 100 × raw / max_pod(raw)          // share of leader
+score'_cat = score_cat × opponent_mult         // mult ∈ [0.75, 1.25]
+overall = Σ (score'_cat × weight_cat) / Σ weight_cat</div>
+  <h3>Legend</h3>
+  <table class="legend">
+    <tr><th>Symbol</th><th>Meaning</th><th>Typical range</th><th>Source</th></tr>
+    <tr><td class="sym">S</td><td>Tag specificity (best matching slug)</td><td>~0.55–2.4</td><td><code>weights.yaml</code> tag table</td></tr>
+    <tr><td class="sym">M</td><td>Magnitude from oracle text / CMC</td><td>~0.5–5+</td><td>regex heuristics in <code>magnitude.py</code></td></tr>
+    <tr><td class="sym">T</td><td>Scryfall Tagger confidence</td><td>0.75–1.35</td><td>Mongo <code>taggings.weight</code></td></tr>
+    <tr><td class="sym">role</td><td>Speed / type bonus (e.g. instant)</td><td>1.0–1.2</td><td>card <code>type_line</code></td></tr>
+    <tr><td class="sym">GC</td><td>Game Changer bump</td><td>1.0 or 1.25</td><td>Mongo <code>cards.game_changer</code></td></tr>
+    <tr><td class="sym">Commander</td><td>Command-zone availability</td><td>1.0 or 1.5–2.3</td><td>by-category map in <code>weights.yaml</code></td></tr>
+    <tr><td class="sym">κ</td><td>Diminishing returns</td><td>≈ 0.55</td><td><code>weights.yaml</code></td></tr>
+    <tr><td class="sym">clip</td><td>Per-card soft cap</td><td>0.15…8</td><td><code>weights.yaml</code></td></tr>
+  </table>
+  {_scoring_worked_example_html()}
+  <p style="margin-top:0.75rem;margin-bottom:0">Combos still use the Spellbook compactness / MV / bracket formula (unchanged).
+  Database access is <strong>read-only</strong>. Hover a contributor tile for the same factor table.</p>
+</div>
+"""
     )
     st.caption("Full method notes live in `design-notes.md`.")
     if st.button("Close", width="stretch"):
