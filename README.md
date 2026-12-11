@@ -1,61 +1,93 @@
 # Commander Pod Rater
 
-Streamlit dashboard that rates 2–6 Commander decks against each other using a read-only MongoDB (`cards`, `taggings`, `tags`, `variants`).
+Streamlit app that rates **2–6 Commander decks** against each other using a **read-only** MongoDB Atlas database. Decks are scored across gameplay categories (removal, ramp, combo, stax, …), then compared with radar charts, a category heatmap, and per-card contributor breakdowns.
+
+This is a course database project: MongoDB design + querying, ETL from public Magic data sources, derived scoring, and a Streamlit front end. Full writeup: **[REPORT.md](REPORT.md)**.
+
+![Pod overview](docs/screenshots/01-pod-overview-1920.png)
+
+## Features
+
+- **Deck import:** paste a list, load a bundled sample, or pull a public Archidekt deck by URL/ID
+- **Pod comparison:** overall ranking, radar, deck×category heatmap, opponent-pressure badges
+- **Deck detail:** category pills, contributor tiles with factor hover tips, combo lines with result chips
+- **Session edits:** exclude miscategorized cards, manually add cards to a category, reset controls
+- **Weights / Scoring dialogs:** adjust category importance; inspect the live formula
+
+![Compare radar](docs/screenshots/09-compare-radar-1920.png)
+
+## Requirements
+
+- Python 3.11+ (developed with 3.13)
+- MongoDB Atlas cluster with the `mtg` database already loaded (see [REPORT.md](REPORT.md) for ETL)
+- A **read-only** connection string
+
+## Setup
+
+```bash
+cd MTGDATABASESPROJECT
+python -m venv .venv
+.\.venv\Scripts\activate          # Windows
+# source .venv/bin/activate       # macOS / Linux
+pip install -r requirements.txt
+```
+
+Create a `.env` in the project root (never commit real secrets):
+
+```env
+# App / Streamlit — READ ONLY. Do not use a write-capable URI here.
+MONGODB_URI=mongodb+srv://<readonly-user>:<password>@<cluster>/<db>?retryWrites=true&w=majority
+```
+
+Optional (ETL / refresh scripts only — **never** used by the Streamlit app):
+
+```env
+MONGODB_URI_WRITE=mongodb+srv://<write-user>:<password>@<cluster>/<db>?retryWrites=true&w=majority
+```
+
+You can also set `MONGODB_URI` via Streamlit secrets (`.streamlit/secrets.toml`) instead of `.env`.
 
 ## Run
 
 ```bash
-cd MTGDATABASESPROJECT
 .\.venv\Scripts\streamlit.exe run streamlit_app.py
 ```
 
-Requires `MONGODB_URI` in `.env` (read-only). See `LAUNCH.md` for the dashboard redesign notes.
+Open the local URL Streamlit prints (usually `http://localhost:8501`).
 
-## Combo detection (Commander Spellbook snapshot)
+## Data (read-only at runtime)
 
-Combo potential is scored from Mongo **`variants`** (Commander Spellbook bulk export), not a live API call from the app.
+| Collection | Role | Approx. size |
+|---|---|---|
+| `cards` | Scryfall oracle cards | ~39.4k |
+| `taggings` | Scryfall Tagger card↔tag links | ~240k |
+| `tags` | Tagger metadata | ~4.6k |
+| `variants` | Commander Spellbook combo variants | ~132.7k |
 
-- Lookup is by Scryfall **`oracle_id`** containment (`$setIsSubset`), then Python filters (≥2 concrete cards, color-identity cover, meaningful `produces`).
-- Combo weight: compactness × `e^(-0.22·MV)` × bracket × popularity × **max result tier** among `produces` (S/A/B/C). Category score is absolute `100·raw/(raw+2)` (not share-of-leader); radar stays 0–100.
-- The Streamlit app uses **`MONGODB_URI` only** (read-only). Never point the app at the write URI.
+The app **never writes** to Mongo. Refresh scripts under `scripts/` use `MONGODB_URI_WRITE` as a separate one-off path.
 
-### Refreshing `variants`
-
-One-off script (not imported by the app):
-
-```bash
-# Preview counts only
-.\.venv\Scripts\python.exe scripts\refresh_variants.py --dry-run
-
-# Apply (Atlas free tier: dump backup locally first, then --apply-direct)
-.\.venv\Scripts\python.exe scripts\refresh_variants.py --apply-direct --bulk-file %TEMP%\spellbook_variants.json
-```
-
-- **Source:** `https://json.commanderspellbook.com/variants.json` (status `OK` only).
-- **Last refresh:** 2026-12-10 (Spellbook export timestamp `2026-12-10T22:17:18Z`, version `7.6.1`) → **132,686** docs (was 120,989). Upsert-only (old-only rows retained: 685).
-- **Local rollback dump:** `data/variants_backup_20261210.jsonl` (pre-refresh). Restore with `scripts/restore_variants_from_backup.py --yes` using `MONGODB_URI_WRITE`.
-- Atlas M0 could not keep an on-cluster `variants_backup_*` copy alongside staging (512 MB quota); the JSONL dump is the rollback source.
-
-### Refreshing `cards`
-
-One-off script (not imported by the app):
+## Tests
 
 ```bash
-# Local JSONL backup (required before apply; verifies line count)
-.\.venv\Scripts\python.exe scripts\refresh_cards.py --backup-only
-
-# Preview insert/update counts only
-.\.venv\Scripts\python.exe scripts\refresh_cards.py --dry-run
-
-# Upsert from Scryfall oracle-cards bulk (no deletes; quota-checked)
-.\.venv\Scripts\python.exe scripts\refresh_cards.py --apply
+.\.venv\Scripts\python.exe -m pytest tests -q
 ```
 
-- **Source:** Scryfall `oracle_cards` bulk (`https://api.scryfall.com/bulk-data`).
-- **Last refresh:** 2026-12-10 → **39,412** docs (was 39,287; +125 inserts, in-place updates for existing oracle ids).
-- **Local rollback dump:** `data/cards_backup_20261210.jsonl`. Restore with `scripts/restore_cards_from_backup.py --yes` using `MONGODB_URI_WRITE` (upsert-only; does not delete post-backup inserts).
-- Atlas M0: no on-cluster backup copy; script refuses apply without the verified local JSONL and stays under a soft data+index ceiling.
+Expect **100** passing tests (requires `MONGODB_URI` for integration cases that hit Atlas).
 
-Category membership is primarily Scryfall Tagger slugs (`mtg_app/categories.py`), with a conservative oracle-text fallback (`mtg_app/oracle_fallback.py`) when a category has no tag hits for a card. Audit helper: `scripts/audit_category_assignments.py`. See `design-notes.md` for the full mapping.
+## Project layout
 
-See `schema-summary.md` and `design-notes.md` for collection details.
+```
+streamlit_app.py          # UI
+mtg_app/                  # scoring, DB access, categories, contribution formula
+sample_decks/             # verified 100-card sample lists
+scripts/                  # ETL refresh / restore / audit helpers
+tests/                    # pytest suite
+docs/screenshots/         # UI captures for the report
+REPORT.md                 # final project report
+design-notes.md           # scoring / UI design detail
+schema-summary.md         # collection field notes
+```
+
+## License / data attribution
+
+Card data © Wizards of the Coast; Scryfall and Commander Spellbook provide the bulk APIs used for snapshots. This project is for coursework and personal use; redistribute data according to those providers’ terms.
