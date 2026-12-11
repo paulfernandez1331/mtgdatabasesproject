@@ -1,5 +1,8 @@
 # Commander Pod Rater
 
+[![Live app](https://img.shields.io/badge/Live_app-Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://mtgdatabasesproject.streamlit.app/)
+
+**Live app:** https://mtgdatabasesproject.streamlit.app/  
 **GitHub:** https://github.com/paulfernandez1331/mtgdatabasesproject
 
 Streamlit app that rates **2–6 Commander decks** against each other using a **read-only** MongoDB Atlas database. Decks are scored across gameplay categories (removal, ramp, combo, stax, …), then compared with radar charts, a category heatmap, and per-card contributor breakdowns.

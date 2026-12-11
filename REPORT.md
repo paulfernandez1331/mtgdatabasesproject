@@ -2,7 +2,8 @@
 
 **Course:** Database systems project (MongoDB + ETL + derived analytics + app)  
 **Date:** December 11, 2026  
-**Repo:** https://github.com/paulfernandez1331/mtgdatabasesproject (`main`)
+**Repo:** https://github.com/paulfernandez1331/mtgdatabasesproject (`main`)  
+**Live app:** https://mtgdatabasesproject.streamlit.app/
 
 ---
 
@@ -10,7 +11,7 @@
 
 Commander (EDH) pods are usually judged by feel: “this looks like a high-power combo deck,” “that one is staxy,” “this precon is fair.” Players lack a transparent, comparable score when four strangers sit down with Archidekt links.
 
-**Commander Pod Rater** answers: *given 2–6 decks, how do they profile against each other across gameplay dimensions, and which cards drive those scores?*
+**Commander Pod Rater** answers: *given 2–6 decks, how do they profile against each other across gameplay dimensions, and which cards drive those scores?* The deployed dashboard is at **https://mtgdatabasesproject.streamlit.app/**.
 
 The system:
 
@@ -326,6 +327,8 @@ Combo **category score** uses an absolute Michaelis–Menten scale \(100 \cdot \
 ---
 
 ## 6. Application (15%)
+
+**Live:** https://mtgdatabasesproject.streamlit.app/
 
 Stack: **Streamlit** + PyMongo + ECharts (radar/heatmap) + custom HTML contributor tiles.
 

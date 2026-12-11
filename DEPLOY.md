@@ -1,5 +1,7 @@
 # Deploy on Streamlit Community Cloud
 
+**Live app:** https://mtgdatabasesproject.streamlit.app/
+
 Public GitHub repo + read-only MongoDB Atlas. The app entrypoint is **`streamlit_app.py`** at the repo root.
 
 ## 0. Atlas prerequisites (do this first)
