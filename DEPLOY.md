@@ -9,25 +9,19 @@ Public GitHub repo + read-only MongoDB Atlas. The app entrypoint is **`streamlit
    Streamlit Community Cloud egress IPs are not fixed; without `0.0.0.0/0` the app cannot reach Atlas.
 3. Copy the connection string for that read-only user (SRV form). Do **not** use the write user in the app.
 
-## 1. Push this project to GitHub
+## 1. GitHub repository
 
-After you create an empty **public** GitHub repository and share its URL with us, we will:
+Public repo: **https://github.com/paulfernandez1331/mtgdatabasesproject**
 
-```bash
-git remote add origin https://github.com/<you>/<repo>.git
-git push -u origin cursor/dashboard-redesign-2901
-# optional: also publish main
-```
-
-(Do not commit `.env` or `.streamlit/secrets.toml` — both are gitignored.)
+Branch for Cloud: **`main`**. Do not commit `.env` or `.streamlit/secrets.toml` — both are gitignored.
 
 ## 2. Create the Streamlit Cloud app
 
 1. Open [share.streamlit.io](https://share.streamlit.io) and sign in with GitHub.
 2. **New app**.
 3. Select:
-   - **Repository:** your public repo  
-   - **Branch:** `cursor/dashboard-redesign-2901` (or `main` once you merge)  
+   - **Repository:** `paulfernandez1331/mtgdatabasesproject`  
+   - **Branch:** `main`  
    - **Main file path:** `streamlit_app.py`
 4. Open **Advanced settings**:
    - **Python version:** 3.12 (matches `runtime.txt`)

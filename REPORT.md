@@ -2,7 +2,7 @@
 
 **Course:** Database systems project (MongoDB + ETL + derived analytics + app)  
 **Date:** December 11, 2026  
-**Repo:** `MTGDATABASESPROJECT` (branch `cursor/dashboard-redesign-2901`)
+**Repo:** https://github.com/paulfernandez1331/mtgdatabasesproject (`main`)
 
 ---
 

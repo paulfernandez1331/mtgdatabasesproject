@@ -1,5 +1,7 @@
 # Commander Pod Rater
 
+**GitHub:** https://github.com/paulfernandez1331/mtgdatabasesproject
+
 Streamlit app that rates **2–6 Commander decks** against each other using a **read-only** MongoDB Atlas database. Decks are scored across gameplay categories (removal, ramp, combo, stax, …), then compared with radar charts, a category heatmap, and per-card contributor breakdowns.
 
 This is a course database project: MongoDB design + querying, ETL from public Magic data sources, derived scoring, and a Streamlit front end. Full writeup: **[REPORT.md](REPORT.md)**.
