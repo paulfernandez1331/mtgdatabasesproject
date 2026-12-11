@@ -17,7 +17,12 @@ from .categories import (
     slug_categories,
 )
 from .combos import filter_combos_for_deck
-from .contribution import card_contribution, diminishing_sum, score_category_rows
+from .contribution import (
+    FORMULA_VERSION,
+    card_contribution,
+    diminishing_sum,
+    score_category_rows,
+)
 from .db import (
     cmc_by_oracle_ids,
     find_combos_in_deck,
@@ -57,6 +62,8 @@ class DeckAnalysis:
     notes: list[str] = field(default_factory=list)
     # Stable content fingerprint for session exclusions (survives re-rate if unchanged).
     deck_key: str = ""
+    # Stamped by analyze_deck; Streamlit clears/re-runs when this drifts.
+    formula_version: str = ""
 
 
 def deck_content_key(deck: ParsedDeck) -> str:
@@ -468,6 +475,7 @@ def commander_oracle_from_doc(doc: dict[str, Any], *, fallback_name: str = "") -
 def analyze_deck(deck: ParsedDeck) -> DeckAnalysis:
     analysis = DeckAnalysis(deck=deck)
     analysis.deck_key = deck_content_key(deck)
+    analysis.formula_version = FORMULA_VERSION
     analysis.notes.extend(list(deck.notes))
 
     names = deck.all_names

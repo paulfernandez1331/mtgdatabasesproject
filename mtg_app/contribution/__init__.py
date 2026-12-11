@@ -1,6 +1,7 @@
 """Per-card category contribution magnitudes (Phase 1)."""
 
 from .formula import (
+    FORMULA_VERSION,
     card_contribution,
     diminishing_sum,
     load_weights,
@@ -8,6 +9,7 @@ from .formula import (
 )
 
 __all__ = [
+    "FORMULA_VERSION",
     "card_contribution",
     "diminishing_sum",
     "load_weights",

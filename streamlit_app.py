@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from mtg_app.categories import CATEGORY_LABELS, CATEGORY_ORDER, CATEGORY_WEIGHTS
+from mtg_app.contribution import FORMULA_VERSION
 from mtg_app.db import ConfigError, get_db
 from mtg_app.deck_import import ImportError_, deck_from_input
 from mtg_app.samples import sample_meta, sample_names, sample_text
@@ -1280,7 +1281,7 @@ def _scryfall_img_tag(
     )
 
 
-def _contrib_factor_tip_html(card: dict) -> str:
+def _contrib_factor_tip_html(card: dict, *, category: str | None = None) -> str:
     """Compact factor breakdown for contributor hover tips."""
     factors = card.get("contribution_factors") or {}
     if not factors and card.get("contribution") is None:
@@ -1290,10 +1291,21 @@ def _contrib_factor_tip_html(card: dict) -> str:
         contrib = float(card.get("contribution") or 0.0)
     except (TypeError, ValueError):
         contrib = 0.0
-    bits.append(f"<strong>+{contrib:.1f}</strong> contribution")
+    cat_label = ""
+    if category:
+        cat_label = f" {_esc(CATEGORY_LABELS.get(category, category))}"
+    elif card.get("category"):
+        ckey = str(card.get("category"))
+        cat_label = f" {_esc(CATEGORY_LABELS.get(ckey, ckey))}"
+    bits.append(f"<strong>+{contrib:.1f}</strong>{cat_label}".rstrip())
     if card.get("is_commander"):
-        bits.append("commander ×" + _esc(str(factors.get("commander") or "—")))
+        bits.append(
+            "Commander ×" + _esc(str(factors.get("commander") or "—"))
+        )
     if factors:
+        mag = factors.get("magnitude")
+        if mag is not None and abs(float(mag) - 1.0) >= 0.05:
+            bits.append(f"+{float(mag):.2f} magnitude")
         bits.append(
             "S "
             + _esc(str(factors.get("specificity", "—")))
@@ -1313,7 +1325,7 @@ def _contrib_factor_tip_html(card: dict) -> str:
     )
 
 
-def _card_tip_markup(card: dict) -> str:
+def _card_tip_markup(card: dict, *, category: str | None = None) -> str:
     name = _esc(card.get("name") or "Unknown")
     cost = _esc(card.get("mana_cost") or "—")
     type_line = _esc(card.get("type_line") or "—")
@@ -1334,7 +1346,7 @@ def _card_tip_markup(card: dict) -> str:
         width=168,
         height=234,
     )
-    contrib_tip = _contrib_factor_tip_html(card)
+    contrib_tip = _contrib_factor_tip_html(card, category=category)
     return (
         f'<div class="card-tip" role="tooltip">'
         f"{img_tag}"
@@ -1380,7 +1392,9 @@ def _render_card_exclusions(
             manual = bool(row.get("manual"))
             with st.container(width=_CONTRIB_TILE_WIDTH_PX, gap="small"):
                 st.html(
-                    f'<div class="contrib-tile">{_contrib_card_html(row)}</div>'
+                    f'<div class="contrib-tile">'
+                    f"{_contrib_card_html(row, category=category)}"
+                    f"</div>"
                 )
                 if not oid:
                     continue
@@ -1450,7 +1464,7 @@ def _render_combo_exclusions(combos: list[dict], *, deck_key: str) -> None:
         )
 
 
-def _contrib_card_html(row: dict) -> str:
+def _contrib_card_html(row: dict, *, category: str | None = None) -> str:
     tags = ", ".join(row.get("tags") or []) or "—"
     qty = row.get("qty") or 1
     qty_bit = f" ×{qty}" if qty > 1 else ""
@@ -1506,15 +1520,17 @@ def _contrib_card_html(row: dict) -> str:
         f"{img_block}"
         f'<div class="meta"><strong>{name}{qty_bit}</strong>'
         f'<div class="tags">{_esc(tags)} · {contrib_bit}</div></div>'
-        f"{_card_tip_markup(row)}"
+        f"{_card_tip_markup(row, category=category)}"
         f"</div>"
     )
 
 
-def _contrib_rows_html(rows: list[dict]) -> str:
+def _contrib_rows_html(rows: list[dict], *, category: str | None = None) -> str:
     bits = ['<div class="contrib-strip-shell"><div class="contrib-strip-track">']
     for row in rows:
-        bits.append(f'<div class="contrib-tile">{_contrib_card_html(row)}</div>')
+        bits.append(
+            f'<div class="contrib-tile">{_contrib_card_html(row, category=category)}</div>'
+        )
     bits.append("</div></div>")
     return "".join(bits)
 
@@ -2514,6 +2530,36 @@ def _vs_badges_html(d: dict, *, limit: int | None = 4) -> str:
     )
 
 
+def analyses_need_formula_refresh(analyses: list | None, *, version: str = FORMULA_VERSION) -> bool:
+    """True when session analyses predate the contribution formula (all +1.0 era)."""
+    if not analyses:
+        return False
+    for a in analyses:
+        if getattr(a, "formula_version", None) != version:
+            return True
+    return False
+
+
+def refresh_analyses_for_formula(analyses: list) -> list:
+    """Re-run analyze_deck from stored ParsedDeck so fractional contribs reach the UI."""
+    return [analyze_deck(a.deck) for a in analyses]
+
+
+def _ensure_fresh_analyses() -> None:
+    """Invalidate / re-score session analyses when FORMULA_VERSION advances.
+
+    Streamlit keeps ``session_state.analyses`` across script reruns and hot reloads.
+    Pre-reform objects still carry ``contribution: 1.0`` with no factor breakdown —
+    that is what made every contributor tip show ``+1.0 contribution``.
+    """
+    ss = st.session_state
+    analyses = ss.get("analyses")
+    if analyses_need_formula_refresh(analyses):
+        with st.spinner("Updating card contributions…"):
+            ss.analyses = refresh_analyses_for_formula(list(analyses or []))
+    ss["formula_version"] = FORMULA_VERSION
+
+
 def _init_state() -> None:
     ss = st.session_state
     ss.setdefault("n_decks", 4)
@@ -2525,6 +2571,7 @@ def _init_state() -> None:
     ss.setdefault("workspace", ss.get("workspace_seg", "Compare"))
     ss.setdefault("mongo_ok", False)
     ss.setdefault("mongo_msg", "")
+    ss.setdefault("formula_version", "")
     # deck_key -> category -> list[oracle_id|variant_id]
     ss.setdefault("category_exclusions", {})
     ss.setdefault("category_inclusions", {})
@@ -3209,6 +3256,7 @@ def _analyze_pod(deck_inputs: list[dict]) -> None:
         )
         return
     st.session_state.analyses = analyses
+    st.session_state.formula_version = FORMULA_VERSION
     st.session_state.builder_open = False
     st.session_state.selected_deck_idx = 0
     st.session_state.workspace_seg = "Compare"
@@ -3604,6 +3652,9 @@ def main() -> None:
         st.stop()
 
     _render_top_bar()
+    # Hot-reload / long-lived sessions may still hold pre-reform DeckAnalysis
+    # objects (flat contribution=1.0). Re-score before any UI reads them.
+    _ensure_fresh_analyses()
 
     pending_inputs = _render_builder()
     if pending_inputs is not None:
