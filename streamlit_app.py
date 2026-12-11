@@ -440,6 +440,60 @@ div[data-testid="stVegaLiteChart"] {
   margin-right: auto;
   min-height: 400px;
 }
+/* Heatmap deck headers: flex chip+name centered under each column (not ECharts rich offsets). */
+.heat-deck-axis {
+  /* Match _heatmap_option grid.left / grid.right so columns line up with cells. */
+  padding: 0 18px 0 138px;
+  margin: 0 0 0.2rem;
+  box-sizing: border-box;
+}
+.heat-deck-track {
+  display: flex;
+  width: 100%;
+  align-items: stretch;
+  gap: 0;
+}
+.heat-deck-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 0 0.15rem;
+  box-sizing: border-box;
+}
+.heat-deck-col-inner {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.35rem;
+  max-width: 100%;
+}
+.heat-deck-chip {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-top: 0.28rem;
+  box-shadow: 0 0 0 1px rgba(15, 20, 28, 0.55);
+}
+.heat-deck-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: #94A3B8;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  font-family: "Source Sans 3", "Segoe UI", sans-serif;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
 /* Deck-detail category bars — readable width/height, no collision with header. */
 div[class*="st-key-detail_bars_"] {
   min-width: 360px !important;
@@ -1909,45 +1963,29 @@ def _radar_option(pod: list[dict], colors: list[str]) -> dict:
     }
 
 
-def _heatmap_deck_axis(pod: list[dict], colors: list[str]) -> tuple[list[str], dict]:
-    """Horizontal x labels with deck accent chips (rich text; no JS formatters)."""
-    labels: list[str] = []
-    rich: dict = {
-        "name": {
-            "color": "#94A3B8",
-            "fontSize": 12,
-            "fontWeight": 600,
-            "fontFamily": "Source Sans 3, Segoe UI, sans-serif",
-            "lineHeight": 16,
-            "padding": [0, 0, 0, 4],
-        }
-    }
-    # Cap label column width so long deck names wrap instead of rotating.
-    name_width = 100 if len(pod) <= 3 else (84 if len(pod) <= 4 else 72)
+def _heatmap_deck_axis_html(pod: list[dict], colors: list[str]) -> str:
+    """Equal-width column headers: accent chip + name (flex), centered per column.
+
+    ECharts rich-text chips used a fixed name box width, so short/long labels
+    shifted the painted dot relative to the visible text. HTML flex keeps the
+    chip glued to the name and centers that pair under each heatmap column.
+    """
+    cols: list[str] = []
     for i, d in enumerate(pod):
-        chip = f"d{i}"
-        rich[chip] = {
-            "backgroundColor": colors[i % len(colors)],
-            "width": 8,
-            "height": 8,
-            "borderRadius": 4,
-            "align": "center",
-            "verticalAlign": "middle",
-        }
-        rich[f"n{i}"] = {
-            **rich["name"],
-            "width": name_width,
-            "overflow": "break",
-        }
-        # Escape rich-text delimiters only (not HTML — these are canvas labels).
-        safe = (
-            str(d.get("name") or "Deck")
-            .replace("{", "(")
-            .replace("}", ")")
-            .replace("|", "/")
+        name = _esc(d.get("name") or "Deck")
+        color = colors[i % len(colors)]
+        cols.append(
+            f'<div class="heat-deck-col" title="{name}">'
+            f'<div class="heat-deck-col-inner">'
+            f'<span class="heat-deck-chip" style="background:{color}"></span>'
+            f'<span class="heat-deck-name">{name}</span>'
+            f"</div></div>"
         )
-        labels.append(f"{{{chip}|}}{{n{i}|{safe}}}")
-    return labels, rich
+    return (
+        '<div class="heat-deck-axis" aria-hidden="false">'
+        f'<div class="heat-deck-track">{"".join(cols)}</div>'
+        "</div>"
+    )
 
 
 def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
@@ -1990,7 +2028,8 @@ def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
         top_i=11,
         color_i=12,
     )
-    deck_labels, deck_rich = _heatmap_deck_axis(pod, colors)
+    # x labels live in HTML above the chart (chip+name flex); keep category keys only.
+    deck_keys = [str(i) for i in range(len(pod))]
     # Scale must cover observed adjusted scores (can exceed 100 under pressure).
     data_max = max(scores) if scores else 100.0
     vmax = max(120.0, float(int(data_max + 9.999) // 10 * 10))
@@ -2011,22 +2050,15 @@ def _heatmap_option(pod: list[dict], colors: list[str]) -> dict:
         "grid": {
             "left": 138,
             "right": 18,
-            "top": 12,
-            "bottom": 96,
+            "top": 8,
+            "bottom": 44,
             "containLabel": False,
         },
         "xAxis": {
             "type": "category",
-            "data": deck_labels,
+            "data": deck_keys,
             "splitArea": {"show": False},
-            "axisLabel": {
-                **axis_font,
-                "interval": 0,
-                "rotate": 0,
-                "hideOverlap": False,
-                "margin": 14,
-                "rich": deck_rich,
-            },
+            "axisLabel": {"show": False},
             "axisTick": {"show": False},
             "axisLine": {"lineStyle": {"color": "rgba(148,163,184,0.28)"}},
         },
@@ -3252,20 +3284,18 @@ def _render_compare_panel(pod: list[dict], colors: list[str]) -> None:
     with right:
         with st.container(border=True):
             st.markdown("**Category heatmap**")
-            heat_legend = " · ".join(
-                f'<span style="color:{colors[i]};font-weight:700;">●</span> {_esc(d["name"])}'
-                for i, d in enumerate(pod)
-            )
             st.html(
-                f'<div class="panel-caption" style="margin:0 0 0.35rem;">{heat_legend}'
-                " · hover a cell for full breakdown</div>"
+                '<div class="panel-caption" style="margin:0 0 0.35rem;">'
+                "Hover a cell for full breakdown</div>"
             )
+            # Deck headers outside ECharts so chips stay glued to names at any length.
+            st.html(_heatmap_deck_axis_html(pod, colors))
             st.echarts_chart(
                 _heatmap_option(pod, colors),
-                height=440,
+                height=400,
                 width="stretch",
                 theme=None,
-                key="pod_heatmap_v4",
+                key="pod_heatmap_v5",
                 alt="Heatmap of category scores by deck",
             )
 
