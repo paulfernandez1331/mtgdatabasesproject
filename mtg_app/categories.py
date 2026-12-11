@@ -206,6 +206,11 @@ CATEGORY_DEFS: dict[str, dict] = {
     "stax": {
         "label": "Stax",
         "weight": 1.0,
+        # Core taxes / locks / hatebears, plus Tagger slugs used by classic
+        # spheres & engines that were missing from the first pass:
+        # cost-increaser (Trinisphere, God-Pharaoh's Statue, Defense Grid),
+        # hate-noncreature (Thorn of Amethyst, Ruric Thar), draw-hate (Narset,
+        # Omen Machine), etc. Deliberately NOT matching bare ``symmetrical``.
         "exact": {
             "pillowfort",
             "rule-of-law",
@@ -226,6 +231,15 @@ CATEGORY_DEFS: dict[str, dict] = {
             "hate-graveyard",
             "hate-instant",
             "hate-sorcery",
+            "cost-increaser",
+            "hate-noncreature",
+            "hate-storm",
+            "draw-hate",
+            "abyss",
+            "graveyard-seal",
+            "hate-tutor",
+            "blood-moon-effect",
+            "null-rod",
         },
         "prefixes": ("lockdown-",),
     },

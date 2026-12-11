@@ -90,6 +90,8 @@ Raw tag signal = count of **distinct** deck cards with a matching `tag_slug`.
 Category mapping tweaks:
 - **Board wipes** exact slugs: `sweeper`, `multi-removal`, **`sweeper-one-sided`** (so one-sided wipe like All Is Dust counts).
 - **Interaction** = stack interaction: `counterspell*` / `hate-counterspell*` prefixes, plus exact **`change-target`** (redirects like Deflecting Swat, Bolt Bend, Imp's Mischief). Not under removal — changing a spell’s target is interaction, not spot removal.
+- **Stax** exact slugs include classic taxes/locks (`cast-tax`, `tax*`, `stasis`, `mass-land-denial`, `hatebear`, `hate-*`, `pillowfort`, `rule-of-law`, `lockdown-*`) **plus** Tagger tags that classic spheres/engines actually carry: **`cost-increaser`** (Trinisphere, God-Pharaoh’s Statue, Defense Grid, Sphere of Resistance), **`hate-noncreature`** (Thorn of Amethyst, Ruric Thar), **`draw-hate`** (Narset, Omen Machine; also soft taxes like Smothering Tithe), **`hate-storm`**, **`abyss`** (Smokestack-style), **`graveyard-seal`**, **`hate-tutor`**, **`blood-moon-effect`**, **`null-rod`**.  
+  **Not added (too broad / wrong signal):** bare `symmetrical`, `prevent-etb` (Torpor Orb already has `hate-etb`), generic `triggered-ability` / `tapper-*` alone.
 - **Protection** still uses `protects-*` plus `gives-protection` / `gains-protection` / `unique-protection`, but **`protects-self` is excluded** (self-only keyword protection, e.g. Stonecoil Serpent, is not board protection).
 - **Silence / flash hate** exact slugs only: `silence`, `rule-of-law`, `hate-flash`, `prevent-cast`.  
   Removed `gives-flash`, `gains-flash`, and `synergy-flash` (granting/gaining flash is not silence or flash hate).  
@@ -112,14 +114,20 @@ Validation still requires **≥ 2 resolved cards total** in the variant (the com
 Cheap compact combos (e.g. Thassa’s Oracle + Demonic Consultation, MV≈3) dominate; expensive 5-card piles (MV≈18) are tiny.  
 **Category weight for combo defaults to 1.0** (equal to other categories); users can change all weights in the sidebar.
 
-### Tagger exclusions (session)
+### Tagger exclusions & manual inclusions (session)
 
-In **Deck detail → category contributors**, the user can exclude a miscategorized card (or a combo line) from **one category only**.
+In **Deck detail → category contributors**, the user can:
 
-- Excluded rows stay visible (greyed / struck-through + **Excluded** badge) with one-click **Restore**.
-- Exclusion key: `deck_key` (content hash of commanders + mainboard) + category + `oracle_id` (or combo `variant_id`). Survives re-rate while that deck is unchanged; Mongo stays read-only.
-- Applied in `relative_pod_scores(..., exclusions_by_deck=…)` so raw signals, share-of-leader, opponent pressure, overall, ranking, radar/heatmap/bars, and banners all recompute. `freeze_exclusions(...)` is the hashable cache key companion.
-- Session chip shows **N exclusions applied** with **Reset all**; category pills / score table mark affected categories as **adjusted**.
+- **Exclude** a miscategorized card (or a combo line) from **one category only**.
+- **Add cards** (``+``) via a dialog listing the whole deck (searchable); selected cards become **manual** contributors for that category.
+
+Rules for both:
+
+- Excluded rows stay visible (greyed / struck-through + **Excluded** badge) with **Restore**; manual rows show a **Manual** badge and **Remove**.
+- Keys: `deck_key` (content hash of commanders + mainboard) + category + `oracle_id` (or combo `variant_id`). Session only; Mongo stays read-only.
+- Only cards **in the deck** can be added; cards already contributing to that category are not offered.
+- Applied in `relative_pod_scores(..., exclusions_by_deck=…, inclusions_by_deck=…)` so raw signals, share-of-leader, opponent pressure, overall, ranking, and charts recompute. `freeze_exclusions` / `freeze_inclusions` are hashable cache-key companions.
+- Session chip / **Reset all** clears exclusions **and** inclusions; category pills / score table mark affected categories as **adjusted**.
 
 ### Opponent pressure
 

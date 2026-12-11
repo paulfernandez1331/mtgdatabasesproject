@@ -13,8 +13,10 @@ from mtg_app.samples import sample_meta, sample_names, sample_text
 from mtg_app.scoring import (
     analyze_deck,
     freeze_exclusions,
+    freeze_inclusions,
     relative_pod_scores,
     scryfall_size_url,
+    validate_category_inclusions,
 )
 
 st.set_page_config(
@@ -631,6 +633,25 @@ div[class*="st-key-detail_bars_"] [data-testid="stEChartsChart"] > div {
   border: 1px solid rgba(248, 113, 113, 0.55);
   pointer-events: none;
 }
+.contrib-manual-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  display: inline-block;
+  margin: 0;
+  font-size: 0.6rem; font-weight: 800; letter-spacing: 0.04em;
+  text-transform: uppercase; padding: 0.1rem 0.35rem; border-radius: 999px;
+  color: #042F2E; background: rgba(45, 212, 191, 0.92);
+  border: 1px solid rgba(45, 212, 191, 0.65);
+  pointer-events: none;
+}
+.contrib-card.manual:not(.excluded) {
+  outline: 1px solid rgba(45, 212, 191, 0.45);
+}
+.contrib-card.excluded .contrib-manual-badge {
+  display: none;
+}
 /* Horizontal nowrap scroller — scoped to Category contributors section only. */
 div[class*="st-key-contrib_section"] div[class*="st-key-contrib_strip_"] {
   position: relative !important;
@@ -1041,12 +1062,23 @@ def _render_card_exclusions(
         for row in rows:
             oid = str(row.get("oracle_id") or "")
             excluded = bool(row.get("excluded"))
+            manual = bool(row.get("manual"))
             with st.container(width=_CONTRIB_TILE_WIDTH_PX, gap="small"):
                 st.html(
                     f'<div class="contrib-tile">{_contrib_card_html(row)}</div>'
                 )
                 if not oid:
                     continue
+                if manual and not excluded:
+                    st.button(
+                        "Remove",
+                        key=f"rm_incl_{deck_key}_{category}_{oid}",
+                        type="tertiary",
+                        width="content",
+                        on_click=_remove_inclusion,
+                        args=(deck_key, category, oid),
+                        help="Remove this manual addition from the category",
+                    )
                 st.button(
                     "Restore" if excluded else "Exclude",
                     key=f"excl_{deck_key}_{category}_{oid}",
@@ -1102,10 +1134,18 @@ def _contrib_card_html(row: dict) -> str:
     normal = scryfall_size_url(raw, "normal") or raw
     name = _esc(row.get("name") or "")
     excluded = bool(row.get("excluded"))
-    cls = "contrib-card excluded" if excluded else "contrib-card"
-    badge = (
-        '<span class="contrib-excl-badge">Excluded</span>' if excluded else ""
-    )
+    manual = bool(row.get("manual"))
+    cls = "contrib-card"
+    if manual:
+        cls += " manual"
+    if excluded:
+        cls += " excluded"
+    if excluded:
+        badge = '<span class="contrib-excl-badge">Excluded</span>'
+    elif manual:
+        badge = '<span class="contrib-manual-badge">Manual</span>'
+    else:
+        badge = ""
     contrib_bit = (
         "excluded"
         if excluded
@@ -2171,20 +2211,34 @@ def _init_state() -> None:
     ss.setdefault("mongo_msg", "")
     # deck_key -> category -> list[oracle_id|variant_id]
     ss.setdefault("category_exclusions", {})
+    ss.setdefault("category_inclusions", {})
     for c in CAT_ORDER:
         ss.setdefault(f"w_{c}", DEFAULT_WEIGHTS[c])
 
 
-def _exclusions_by_deck() -> dict[str, dict[str, list[str]]]:
-    store = st.session_state.setdefault("category_exclusions", {})
-    # Ensure nested dict shape
+def _clean_override_store(store: dict | None) -> dict[str, dict[str, list[str]]]:
     cleaned: dict[str, dict[str, list[str]]] = {}
     for deck_key, cats in (store or {}).items():
         for cat, ids in (cats or {}).items():
             vals = [str(x) for x in (ids or []) if x]
             if vals:
                 cleaned.setdefault(str(deck_key), {})[str(cat)] = vals
+    return cleaned
+
+
+def _exclusions_by_deck() -> dict[str, dict[str, list[str]]]:
+    cleaned = _clean_override_store(
+        st.session_state.setdefault("category_exclusions", {})
+    )
     st.session_state.category_exclusions = cleaned
+    return cleaned
+
+
+def _inclusions_by_deck() -> dict[str, dict[str, list[str]]]:
+    cleaned = _clean_override_store(
+        st.session_state.setdefault("category_inclusions", {})
+    )
+    st.session_state.category_inclusions = cleaned
     return cleaned
 
 
@@ -2196,11 +2250,18 @@ def _total_exclusion_count() -> int:
     )
 
 
-def _toggle_exclusion(deck_key: str, category: str, item_id: str) -> None:
-    """on_click: toggle one card/combo exclusion for a deck+category."""
+def _total_inclusion_count() -> int:
+    return sum(
+        len(ids)
+        for cats in _inclusions_by_deck().values()
+        for ids in cats.values()
+    )
+
+
+def _toggle_id_list(store_key: str, deck_key: str, category: str, item_id: str) -> None:
     if not deck_key or not category or not item_id:
         return
-    store = st.session_state.setdefault("category_exclusions", {})
+    store = st.session_state.setdefault(store_key, {})
     cats = store.setdefault(str(deck_key), {})
     ids = list(cats.get(str(category)) or [])
     sid = str(item_id)
@@ -2216,12 +2277,143 @@ def _toggle_exclusion(deck_key: str, category: str, item_id: str) -> None:
         store.pop(str(deck_key), None)
 
 
+def _toggle_exclusion(deck_key: str, category: str, item_id: str) -> None:
+    """on_click: toggle one card/combo exclusion for a deck+category."""
+    _toggle_id_list("category_exclusions", deck_key, category, item_id)
+
+
+def _remove_inclusion(deck_key: str, category: str, item_id: str) -> None:
+    """on_click: drop a manual inclusion (and clear a matching exclusion)."""
+    store = st.session_state.setdefault("category_inclusions", {})
+    cats = store.get(str(deck_key)) or {}
+    ids = [x for x in (cats.get(str(category)) or []) if x != str(item_id)]
+    if ids:
+        cats[str(category)] = ids
+    else:
+        cats.pop(str(category), None)
+    if cats:
+        store[str(deck_key)] = cats
+    else:
+        store.pop(str(deck_key), None)
+    # Also clear exclusion so a re-add starts active.
+    excl = st.session_state.setdefault("category_exclusions", {})
+    ecats = excl.get(str(deck_key)) or {}
+    eids = [x for x in (ecats.get(str(category)) or []) if x != str(item_id)]
+    if eids:
+        ecats[str(category)] = eids
+    else:
+        ecats.pop(str(category), None)
+    if ecats:
+        excl[str(deck_key)] = ecats
+    else:
+        excl.pop(str(deck_key), None)
+
+
+def _add_inclusions(deck_key: str, category: str, oracle_ids: list[str]) -> int:
+    """Add validated oracle ids to session inclusions. Returns how many were new."""
+    if not deck_key or not category or category == "combo":
+        return 0
+    store = st.session_state.setdefault("category_inclusions", {})
+    cats = store.setdefault(str(deck_key), {})
+    ids = list(cats.get(str(category)) or [])
+    added = 0
+    for oid in oracle_ids:
+        sid = str(oid)
+        if sid and sid not in ids:
+            ids.append(sid)
+            added += 1
+    if ids:
+        cats[str(category)] = ids
+    return added
+
+
 def _reset_all_exclusions() -> None:
     st.session_state.category_exclusions = {}
+    st.session_state.category_inclusions = {}
 
 
 def _current_weights() -> dict[str, float]:
     return {c: float(st.session_state.get(f"w_{c}", DEFAULT_WEIGHTS[c])) for c in CAT_ORDER}
+
+
+@st.dialog("Add cards to category", width="large")
+def _add_cards_dialog(deck_key: str, category: str, analysis) -> None:
+    """Pick deck cards to manually include in a category (session-only)."""
+    label = CATEGORY_LABELS.get(category, category)
+    st.caption(
+        f"Add cards from this deck to **{label}**. "
+        "Already-contributing cards are hidden. Session only — no database writes."
+    )
+    if category == "combo":
+        st.info("Combo potential is driven by Spellbook variants; cards can’t be added here.")
+        return
+
+    q = st.text_input(
+        "Search",
+        key=f"add_cards_search_{deck_key}_{category}",
+        placeholder="Filter by card name…",
+        label_visibility="collapsed",
+    )
+    q_norm = (q or "").strip().lower()
+
+    existing = {
+        str(r.get("oracle_id") or "")
+        for r in (analysis.category_contributions.get(category) or [])
+        if r.get("oracle_id")
+    }
+    # Also hide ids already queued as inclusions (shown after next rerun as contribs).
+    already_incl = set(
+        (_inclusions_by_deck().get(deck_key) or {}).get(category) or []
+    )
+    blocked = existing | already_incl
+
+    candidates: list[tuple[str, str, int, dict]] = []
+    for name, doc in sorted(
+        (analysis.resolved or {}).items(), key=lambda kv: kv[0].lower()
+    ):
+        oid = str(doc.get("oracle_id") or "")
+        if not oid or oid in blocked:
+            continue
+        if q_norm and q_norm not in name.lower():
+            continue
+        qty = int((analysis.name_quantities or {}).get(name) or 1)
+        candidates.append((name, oid, qty, doc))
+
+    if not candidates:
+        st.caption("No addable cards match this filter.")
+        return
+
+    pick_keys = [f"{n}::{oid}" for n, oid, _q, _d in candidates]
+    labels = {
+        f"{n}::{oid}": (f"{n} ×{_q}" if _q > 1 else n)
+        for n, oid, _q, _d in candidates
+    }
+    selected = st.multiselect(
+        "Cards",
+        options=pick_keys,
+        format_func=lambda k: labels.get(k, k),
+        key=f"add_cards_multi_{deck_key}_{category}",
+        label_visibility="collapsed",
+        max_selections=40,
+    )
+    # Compact scrollable preview list
+    with st.container(height=320, border=True):
+        for name, oid, qty, doc in candidates[:200]:
+            mark = "✓" if f"{name}::{oid}" in selected else "·"
+            st.markdown(f"{mark} **{name}**" + (f" ×{qty}" if qty > 1 else ""))
+
+    if st.button(
+        "Add selected",
+        type="primary",
+        width="stretch",
+        disabled=not selected,
+        key=f"add_cards_confirm_{deck_key}_{category}",
+    ):
+        want = [k.split("::", 1)[1] for k in selected if "::" in k]
+        valid = validate_category_inclusions(analysis, category, want)
+        n = _add_inclusions(deck_key, category, valid)
+        st.session_state["_add_cards_flash"] = f"Added {n} card(s) to {label}."
+        st.rerun()
 
 
 @st.dialog("How scoring works", width="large")
@@ -2341,6 +2533,21 @@ def _slot_status_chips(meta: dict | None, mode: str, paste: str, url: str) -> st
     return '<div class="chip-row">' + "".join(chips) + "</div>"
 
 
+def _sync_sample_label(i: int) -> None:
+    """When Sample mode is active, keep the label field equal to the sample name."""
+    if st.session_state.get(f"mode_{i}") != "Sample":
+        return
+    sample = st.session_state.get(f"sample_{i}")
+    if sample:
+        st.session_state[f"name_{i}"] = sample
+
+
+def _on_mode_change(i: int) -> None:
+    """Entering Sample syncs the label; leaving Sample leaves a custom label alone."""
+    if st.session_state.get(f"mode_{i}") == "Sample":
+        _sync_sample_label(i)
+
+
 def _collect_deck_inputs(n: int) -> list[dict]:
     names = sample_names()
     deck_inputs: list[dict] = []
@@ -2348,6 +2555,12 @@ def _collect_deck_inputs(n: int) -> list[dict]:
     for i, col in enumerate(cols):
         accent = DECK_COLORS[i % len(DECK_COLORS)]
         default_sample = names[i % len(names)] if names else f"Deck {i + 1}"
+        st.session_state.setdefault(f"mode_{i}", "Sample")
+        st.session_state.setdefault(f"sample_{i}", default_sample)
+        st.session_state.setdefault(
+            f"name_{i}",
+            st.session_state.get(f"sample_{i}") or default_sample,
+        )
         with col:
             with st.container(border=True):
                 st.html(
@@ -2358,29 +2571,30 @@ def _collect_deck_inputs(n: int) -> list[dict]:
                 mode = st.segmented_control(
                     "Source",
                     options=SOURCE_OPTIONS,
-                    default="Sample",
                     key=f"mode_{i}",
                     label_visibility="collapsed",
+                    on_change=_on_mode_change,
+                    args=(i,),
                 )
-                mode = mode or "Sample"
+                mode = mode or st.session_state.get(f"mode_{i}") or "Sample"
                 deck_name = st.text_input(
                     "Label",
-                    value=default_sample if mode == "Sample" else f"Deck {i + 1}",
                     key=f"name_{i}",
                     label_visibility="collapsed",
                     placeholder="Deck label",
                 )
                 paste = ""
                 url = ""
-                sample = default_sample
+                sample = st.session_state.get(f"sample_{i}") or default_sample
                 meta = None
                 if mode == "Sample":
                     sample = st.selectbox(
                         "Sample",
                         options=names,
-                        index=i % len(names) if names else 0,
                         key=f"sample_{i}",
                         label_visibility="collapsed",
+                        on_change=_sync_sample_label,
+                        args=(i,),
                     )
                     meta = sample_meta(sample)
                     arch = meta.get("archetype") or "—"
@@ -2409,7 +2623,7 @@ def _collect_deck_inputs(n: int) -> list[dict]:
                         "paste": paste,
                         "url": url,
                         "sample": sample,
-                        "deck_name": deck_name,
+                        "deck_name": st.session_state.get(f"name_{i}") or deck_name,
                     }
                 )
     return deck_inputs
@@ -2533,14 +2747,20 @@ def _analyze_pod(deck_inputs: list[dict]) -> None:
 
 
 def _render_exclusion_chip() -> None:
-    n = _total_exclusion_count()
-    if n <= 0:
+    n_ex = _total_exclusion_count()
+    n_in = _total_inclusion_count()
+    if n_ex <= 0 and n_in <= 0:
         return
+    bits = []
+    if n_ex:
+        bits.append(f"{n_ex} exclusion{'s' if n_ex != 1 else ''}")
+    if n_in:
+        bits.append(f"{n_in} manual add{'s' if n_in != 1 else ''}")
     left, right = st.columns([4.2, 1.1], vertical_alignment="center")
     with left:
         st.html(
             f'<div class="excl-chip-bar"><span class="excl-chip">'
-            f"{n} exclusion{'s' if n != 1 else ''} applied</span>"
+            f"{' · '.join(bits)} applied</span>"
             "<span style='color:#94A3B8;font-size:0.8rem;'>"
             "Scores, ranking, and charts use the adjusted tagger signal.</span></div>"
         )
@@ -2551,7 +2771,7 @@ def _render_exclusion_chip() -> None:
             type="tertiary",
             width="stretch",
             on_click=_reset_all_exclusions,
-            help="Clear every category exclusion for this session",
+            help="Clear every category exclusion and manual add for this session",
         )
 
 
@@ -2822,19 +3042,46 @@ def _render_detail_panel(pod: list[dict], colors: list[str]) -> None:
             if cat in adjusted_cats
             else ""
         )
-        st.html(
-            f"<div style='margin:0 0 0.55rem;'><strong>{_esc(CATEGORY_LABELS[cat])}</strong>"
-            f"{adj_bit}"
-            f" · {active_n} active"
-            f"{f' · {excl_n} excluded' if excl_n else ''}"
-            f" · exclude miscategorized "
-            f"{'combos' if cat == 'combo' else 'cards'}</div>"
-        )
+        head_l, head_r = st.columns([4.2, 1.15], vertical_alignment="center")
+        with head_l:
+            st.html(
+                f"<div style='margin:0;'><strong>{_esc(CATEGORY_LABELS[cat])}</strong>"
+                f"{adj_bit}"
+                f" · {active_n} active"
+                f"{f' · {excl_n} excluded' if excl_n else ''}"
+                f" · exclude miscategorized "
+                f"{'combos' if cat == 'combo' else 'cards'}</div>"
+            )
+        with head_r:
+            if cat != "combo":
+                analysis_match = next(
+                    (
+                        a
+                        for a in (st.session_state.get("analyses") or [])
+                        if (a.deck_key or "") == deck_key
+                    ),
+                    None,
+                )
+                if st.button(
+                    "Add cards",
+                    icon=":material/add:",
+                    key=f"open_add_cards_{deck_key}_{cat}",
+                    width="stretch",
+                    type="tertiary",
+                    disabled=analysis_match is None,
+                    help="Manually add deck cards to this category (session only)",
+                ):
+                    if analysis_match is not None:
+                        _add_cards_dialog(deck_key, cat, analysis_match)
+        flash = st.session_state.pop("_add_cards_flash", None)
+        if flash:
+            st.caption(flash)
         if not rows:
             st.html(
                 '<div class="empty-state" style="padding:1.4rem;">'
                 "<h3>No contributors</h3>"
-                "<p>Nothing in this deck mapped to this category for the current pod.</p>"
+                "<p>Nothing in this deck mapped to this category for the current pod. "
+                "Use <strong>Add cards</strong> to include pieces manually.</p>"
                 "</div>"
             )
         elif cat == "combo":
@@ -2899,10 +3146,15 @@ def main() -> None:
 
     weights = _current_weights()
     exclusions = _exclusions_by_deck()
-    # freeze_exclusions keeps any future cache key stable with the exclusion set.
+    inclusions = _inclusions_by_deck()
+    # freeze_* keeps any future cache key stable with the override sets.
     _ = freeze_exclusions(exclusions)
+    _ = freeze_inclusions(inclusions)
     pod = relative_pod_scores(
-        analyses, weights=weights, exclusions_by_deck=exclusions
+        analyses,
+        weights=weights,
+        exclusions_by_deck=exclusions,
+        inclusions_by_deck=inclusions,
     )
     colors = [DECK_COLORS[i % len(DECK_COLORS)] for i in range(len(pod))]
 

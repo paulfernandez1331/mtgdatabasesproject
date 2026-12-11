@@ -85,6 +85,13 @@ def freeze_exclusions(
     return tuple(decks)
 
 
+def freeze_inclusions(
+    inclusions_by_deck: Mapping[str, Mapping[str, Collection[str]]] | None,
+) -> tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ...]:
+    """Same shape as ``freeze_exclusions`` for manual category inclusions."""
+    return freeze_exclusions(inclusions_by_deck)
+
+
 def _normalize_exclusions(
     exclusions_by_deck: Mapping[str, Mapping[str, Collection[str]]] | None,
 ) -> dict[str, dict[str, set[str]]]:
@@ -99,18 +106,84 @@ def _normalize_exclusions(
     return out
 
 
+def _manual_contrib_row(analysis: DeckAnalysis, oid: str) -> dict[str, Any] | None:
+    """Build a contributor row for a manual inclusion; None if oid not in deck."""
+    oid = str(oid)
+    if oid not in set(analysis.oracle_ids or []):
+        return None
+    name = next(
+        (
+            n
+            for n, doc in (analysis.resolved or {}).items()
+            if str(doc.get("oracle_id") or "") == oid
+        ),
+        oid,
+    )
+    doc = (analysis.resolved or {}).get(name) or {}
+    qty = int((analysis.name_quantities or {}).get(name) or 1)
+    imgs = _card_image_fields(doc)
+    return {
+        "name": name,
+        "qty": qty,
+        "oracle_id": oid,
+        "tags": ["manual"],
+        "contribution": 1.0,
+        "manual": True,
+        "image": imgs["image"],
+        "image_normal": imgs["image_normal"],
+        "image_large": imgs["image_large"],
+        "mana_cost": doc.get("mana_cost") or "",
+        "type_line": doc.get("type_line") or "",
+        "oracle_text": doc.get("oracle_text") or "",
+    }
+
+
+def validate_category_inclusions(
+    analysis: DeckAnalysis,
+    category: str,
+    oracle_ids: Collection[str],
+) -> list[str]:
+    """Return oracle ids that may be manually added to ``category``.
+
+    Rules: id must be in the deck; must not already contribute to the category
+    (unless it is only present as an excluded row — still treated as present).
+    Combo category rejects all card inclusions.
+    """
+    if category == "combo" or CATEGORY_DEFS.get(category, {}).get("computed"):
+        return []
+    deck_oids = {str(x) for x in (analysis.oracle_ids or [])}
+    existing = {
+        str(r.get("oracle_id") or "")
+        for r in (analysis.category_contributions.get(category) or [])
+        if r.get("oracle_id")
+    }
+    out: list[str] = []
+    for oid in oracle_ids:
+        sid = str(oid)
+        if sid and sid in deck_oids and sid not in existing and sid not in out:
+            out.append(sid)
+    return out
+
+
 def apply_exclusions_to_analysis(
     analysis: DeckAnalysis,
     cat_exclusions: Mapping[str, Collection[str]] | None,
+    cat_inclusions: Mapping[str, Collection[str]] | None = None,
 ) -> tuple[dict[str, float], dict[str, list[dict[str, Any]]], list[dict[str, Any]], list[str]]:
     """Return (effective_raw, annotated_contributions, annotated_combo_details, adjusted_cats).
 
     Excluded cards/combos stay visible in contributor lists with ``excluded=True`` but
-    do not count toward the category raw signal.
+    do not count toward the category raw signal. Manual inclusions (session-only)
+    are appended with ``manual=True`` when the oracle id is in the deck and not
+    already contributing.
     """
     excl = {
         str(cat): {str(x) for x in (ids or []) if x}
         for cat, ids in (cat_exclusions or {}).items()
+    }
+    incl = {
+        str(cat): [str(x) for x in (ids or []) if x]
+        for cat, ids in (cat_inclusions or {}).items()
     }
     raw: dict[str, float] = {}
     contribs: dict[str, list[dict[str, Any]]] = {}
@@ -119,7 +192,29 @@ def apply_exclusions_to_analysis(
     for cat in CATEGORY_ORDER:
         if cat == "combo":
             continue
-        rows_in = analysis.category_contributions.get(cat) or []
+        rows_in = list(analysis.category_contributions.get(cat) or [])
+        existing_oids = {
+            str(r.get("oracle_id") or "") for r in rows_in if r.get("oracle_id")
+        }
+        manual_added = False
+        for oid in incl.get(cat) or []:
+            if oid in existing_oids:
+                continue
+            row = _manual_contrib_row(analysis, oid)
+            if row is None:
+                continue
+            rows_in.append(row)
+            existing_oids.add(oid)
+            manual_added = True
+        if manual_added:
+            rows_in.sort(
+                key=lambda r: (
+                    -float(r.get("contribution") or 1.0),
+                    -int(r.get("qty") or 1),
+                    str(r.get("name") or "").lower(),
+                )
+            )
+
         excl_ids = excl.get(cat, set())
         rows_out: list[dict[str, Any]] = []
         active = 0.0
@@ -133,9 +228,11 @@ def apply_exclusions_to_analysis(
                 active += float(row.get("contribution") or 1.0)
         raw[cat] = active
         contribs[cat] = rows_out
-        if excl_ids & {
-            str(r.get("oracle_id") or "") for r in rows_in if r.get("oracle_id")
-        }:
+        touched = bool(
+            excl_ids
+            & {str(r.get("oracle_id") or "") for r in rows_in if r.get("oracle_id")}
+        ) or manual_added
+        if touched:
             adjusted.append(cat)
 
     combo_excl = excl.get("combo", set())
@@ -697,13 +794,15 @@ def relative_pod_scores(
     *,
     weights: dict[str, float] | None = None,
     exclusions_by_deck: Mapping[str, Mapping[str, Collection[str]]] | None = None,
+    inclusions_by_deck: Mapping[str, Mapping[str, Collection[str]]] | None = None,
 ) -> list[dict[str, Any]]:
     """Share-of-leader pod scores.
 
-    ``exclusions_by_deck`` maps ``deck_key → category → oracle_id|variant_id`` sets.
-    Exclusions are applied here (not inside ``analyze_deck``) so Mongo analysis can
-    stay cached on deck content alone; pass ``freeze_exclusions(...)`` into any
-    cache key that wraps this function.
+    ``exclusions_by_deck`` / ``inclusions_by_deck`` map
+    ``deck_key → category → oracle_id|variant_id`` sets.
+    Overrides are applied here (not inside ``analyze_deck``) so Mongo analysis can
+    stay cached on deck content alone; pass ``freeze_exclusions`` /
+    ``freeze_inclusions`` into any cache key that wraps this function.
     """
     if not analyses:
         return []
@@ -716,12 +815,13 @@ def relative_pod_scores(
                 wmap[k] = float(v)
 
     excl_norm = _normalize_exclusions(exclusions_by_deck)
+    incl_norm = _normalize_exclusions(inclusions_by_deck)
 
     effective: list[dict[str, Any]] = []
     for analysis in analyses:
         key = analysis.deck_key or deck_content_key(analysis.deck)
         raw, contribs, combo_details, adjusted_cats = apply_exclusions_to_analysis(
-            analysis, excl_norm.get(key)
+            analysis, excl_norm.get(key), incl_norm.get(key)
         )
         effective.append(
             {
